@@ -26,3 +26,11 @@ Existing assist/navigation/surface-job regressions pass; measured time and overs
 - Urban simple 233.6 -> 214.8 s, final residual 0.049 -> 0.024 m (cut phase 60 -> 77 s because of the rest gate). Urban normal ~1147 -> ~1050 s, 21 dumps, residual <= 0.018 m.
 - Pre-existing, unchanged: jolt_chassis_track sy205 reverse zero-crossing, slope_grade sy205 bench, assist_modes voxel simple-digging failures (all fail on HEAD).
 - Not addressed: strict intent -1 stall at the arm lower joint-limit fade (pose-specific), relaxed travel reaching ~0.16 of 0.3 m/s (solver chooses boom-dominant rates); human feel review is user-owned.
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.

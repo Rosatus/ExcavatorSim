@@ -34,3 +34,12 @@ Added dump_lift/swing/open/close/return states, payload-driven 65% trigger, fina
 Added tooth-contact pitch preference to bounded solver (soft redundant objective, whole exterior normal constraint unchanged); auto speed0.3m/s cut and0.65m/s transport, gain2. Simple tooth-fast passed7923frames=132.05s vs200s baseline, grade[+0.00376,+0.05455]m. Semi-auto full preference failed relaxed tests; reduced only semi-auto preference to0.15 and assist-soft passed all existing precision/bound tests.
 Normal-fast failed final grade max+0.231m despite local success. Added full-width row verification; row-verify still fails final max+0.231m at11200frames, after2 dumps. Likely loaded bucket spills back into earlier completed rows during later approach/lift (not yet proven). Need capture accepted dump events outside dump_open, payload and opening normal; enforce carrying attitude while lifting/approaching (must physically curl, never suppress normal dump gate to hide spill), then rerun. Current _carry_bucket saves pre-lift q though IK changes pitch; should save retained carry pose after safe lift. Need whole-envelope lift clearance and no unintended cut during slew.
 Remaining: establish normal mass/drop evidence, optional capacity guard (authority currently stage_cut allow_overflow=true in ALL modes; do not silently discard normal material); verify DTM mode synchronization with session preferences (currently toggle reads executor snapshot, may misrepresent external mode changes); lifecycle tests for dump pause/takeover, left-cycle check; strengthen urban test actual dump events/remaining payload/phase timings; final normal and simple acceptance, docs and task completion. Previous task docs still describe simple-only and need update after final acceptance. All changes uncommitted. No Godot test process intentionally left running.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.

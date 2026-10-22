@@ -58,3 +58,12 @@ Human manual pending: SY135 training, P, pit/HUD, move/slew/lift and excavate; a
 
 ## Submission checkpoint
 User authorized batching all current changes and pushing on 2026-10-15. Separate commits: Godot AI4.3.0 plugin update, waypoint navigation, LandXML/DTM including responsiveness fixes. Shared operator UI/index split by feature without changing working content. Reuse passing navigation and DTM evidence above; git whitespace checks pass. Human operating/visual review remains pending; push result is reported in chat.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.

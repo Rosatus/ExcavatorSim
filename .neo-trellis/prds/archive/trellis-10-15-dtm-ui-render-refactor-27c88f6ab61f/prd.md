@@ -47,3 +47,12 @@ pause ownership, P shortcut).
   Documentation and task records are committed separately. No push requested.
   Do not archive as fully accepted until human review.
 - Next: user visual review only; automated implementation closeout is complete.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.

@@ -39,3 +39,12 @@ Godot MCP tool discovery exposes no tools in this chat despite user reporting co
 
 ## Responsiveness follow-up (2026-10-15)
 User found precise tracking sluggish. Increased shared tracked cruise demand from 1.0 to 1.6 m/s and pivot yaw limit from 0.55 to 0.8 rad/s, with stronger large-angle alignment feedback. Continuous outer approach ramp shortens premature crawling; final 25 cm demand and all arrival/alignment/settling gates retained. No wheel or physical solver changes. Current SY135 square PASS: 77.0667 s (28.1% less than 107.1667 s), final error 0.019245 m, perimeter 0.018951 m, departure offset 0.019255 m, heading 0.854181 degrees, five alignments. Phase times: aligning 28.683 s, driving 46.017 s, braking 2.25 s. Added 95 s tracked completion budget and phase reporting to existing acceptance fixture; all previous precision checks retained. Lifecycle PASS. Evidence: artifacts/navigation-responsive.log and artifacts/navigation-responsive-lifecycle.log. Latest changes verified headlessly; human handling judgment pending. Next: user evaluates faster tracked driving in training map.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.
