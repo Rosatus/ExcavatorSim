@@ -29,3 +29,12 @@ Boundary refinement from implementation review: new overlay piles stop at the
 original voxel rectangle. Spreading onto an excavatable foundation would require
 mass-conserving support-change settlement; this is deferred. Original in-zone
 deposit behavior remains active. Chunk-to-chunk pile merging is implemented.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.

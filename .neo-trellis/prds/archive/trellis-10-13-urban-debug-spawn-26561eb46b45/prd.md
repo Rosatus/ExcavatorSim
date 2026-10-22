@@ -27,3 +27,12 @@ causing a debugger parser break. Resume did not advance the game loop; user
 was informed to stop/restart Debug, which also loads the rebuilt pack.
 
 Implementation complete, uncommitted; pending user restart/visual inspection.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.

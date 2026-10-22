@@ -53,3 +53,12 @@ The editor reserialized the trimmed mesh; final real-pack urban_voxel_test
 passes (artifacts/urban-map/export-final-test logs). User authorized grouped
 commits and push. Scope is this conversation's map work plus current urban
 manual edits; unrelated CAN/SY155W and pre-existing spawn work stays local.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.
