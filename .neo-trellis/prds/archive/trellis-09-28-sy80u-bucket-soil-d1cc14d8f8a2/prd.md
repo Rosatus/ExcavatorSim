@@ -8,3 +8,12 @@ Implement: measured inner-mouth + lining via shared baker (native catalog suppor
 
 Agent automated: deterministic bake, mesh containment at low/full stock, cutter deep/exit/negative checks and relevant shared regressions.
 Human manual: switch SY80U + ordinary bucket, dig/curl/carry/dump; verify soil remains inside shell and continuous cuts leave no thin wall. Pending.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.

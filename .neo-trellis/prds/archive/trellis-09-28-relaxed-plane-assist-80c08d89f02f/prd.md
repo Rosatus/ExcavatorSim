@@ -19,3 +19,12 @@ Implementation and Agent automated validation complete; see implement.md for met
 floor/back below the work plane while teeth stayed on it. Relaxed guidance
 must use the solid exterior support, leaving pitch free and allowing the teeth
 to lift when another region supports the bucket. Preserve strict mode.
+
+## Status: completed (2026-10-21)
+
+Marked completed and archived per explicit user directive on 2026-10-21
+("对实施中的16个PRD直接标记为完成并归档" — batch directive covering all
+in_progress PRDs). Prior checkpoints recorded implementation delivered and
+agent-automated acceptance evidence; user-visible/manual review items were
+superseded by this directive. Prior recorded limitations remain preserved in
+this document as historical limits, not outstanding acceptance.
