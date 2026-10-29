@@ -136,8 +136,68 @@ func _physics_process(delta: float) -> void:
 				String(axis["negative_action"]),
 				String(axis["positive_action"])
 			)
+		# Poll manual input first: it retires automation through ProductSession.
+		var controller := get_node_or_null("../ChassisMotionRoot")
+		if controller != null and controller.surface_job.active():
+			input = float(controller.surface_job.local_commands.get(String(axis.axis_id), 0.0))
 		_integrate_local_axis(axis, clampf(input, -1.0, 1.0), delta)
 	_hydraulics.update()
+
+
+## Reconstruct the same pivot chain as apply_physics_snapshot, without reading
+## interpolated node transforms or writing any authority pose. Local DOFs remain
+## owned by _integrate_local_axis; autonomous work sees their actual geometry.
+func project_work_context(ctx: EquipmentKinematicsContext, frames: Dictionary) -> EquipmentKinematicsContext:
+	if _local_axis_defs.is_empty():
+		_work_tool_reference(ctx)
+		return ctx
+	var projected := {"base_link": frames.base_link * _rest_presentation_locals["base_link"]}
+	var local_states := {}
+	for name in ["upper_structure_link", "boom_link", "arm_link", "bucket_link"]:
+		var parent: String = _frame_parent_names[name]
+		var parent_pose: Transform3D = projected[parent]
+		for axis in _local_axis_defs:
+			if String(axis.parent_frame) != parent:
+				continue
+			var anchor: Transform3D = parent_pose * axis.rest_transform
+			local_states[String(axis.axis_id)] = {"angle": float(axis.angle_rad),
+				"min": float(axis.min_rad), "max": float(axis.max_rad), "rate": float(axis.rate_rad)}
+			parent_pose = anchor * Transform3D(Basis(axis.axis_vector, float(axis.angle_rad)), Vector3.ZERO)
+		var rest: Transform3D = _physics_rest_globals[parent].affine_inverse() * _physics_rest_globals[name]
+		var current: Transform3D = frames[parent].affine_inverse() * frames[name]
+		var direction := _axis_vector(String(_frame_runtime_axes[name]))
+		var angle := _twist_angle(rest.basis.inverse() * current.basis, direction)
+		var visual: Transform3D = _rest_locals[name]
+		visual.basis *= Basis(direction, angle)
+		projected[name] = parent_pose * visual
+	var joints := {"swing_joint": "upper_structure_link", "boom_joint": "boom_link", "arm_joint": "arm_link", "bucket_joint": "bucket_link"}
+	for joint in joints:
+		var correction: Transform3D = projected[joints[joint]] * frames[joints[joint]].affine_inverse()
+		ctx.joint_pivot_world[joint] = correction * Vector3(ctx.joint_pivot_world[joint])
+		ctx.joint_axis_world[joint] = correction.basis * Vector3(ctx.joint_axis_world[joint])
+	var tool_delta: Transform3D = projected.bucket_link * frames.bucket_link.affine_inverse()
+	ctx.bucket_link = tool_delta * ctx.bucket_link
+	_work_tool_reference(ctx)
+	ctx.tool_point_velocity = tool_delta.basis * ctx.tool_point_velocity
+	ctx.hinge_normal = ctx.joint_axis_world.bucket_joint
+	ctx.horizontal = ctx.up.cross(ctx.hinge_normal).normalized()
+	if ctx.horizontal.dot(ctx.bucket_ref_world - Vector3(ctx.joint_pivot_world.swing_joint)) < 0:
+		ctx.horizontal = -ctx.horizontal
+	ctx.external = ctx.external.duplicate()
+	ctx.external["local_axes"] = local_states
+	return ctx
+
+
+func _work_tool_reference(ctx: EquipmentKinematicsContext) -> void:
+	# Use the active tool contract in tool-local coordinates. The host rig's
+	# proxy may already contain a neutral coupler offset and is not the tooth.
+	var contract: Dictionary = _attachment_contract if not _attachment_contract.is_empty() else _soil_contract
+	var edge: Dictionary = contract.get("proxies", {}).get("cutting_edge", {})
+	var center: Array = edge.get("center_godot", [0, 0, 0])
+	var outward: Array = edge.get("direction_godot", [0, 0, -1])
+	ctx.bucket_ref_world = ctx.bucket_link * Vector3(center[0], center[1], center[2])
+	ctx.bucket_ref_dir_world = ctx.bucket_link.basis * Vector3(outward[0], outward[1], outward[2])
+	ctx.bucket_edge_half_world = ctx.bucket_link.basis.x * float(edge.get("half_width_m", 0))
 
 
 func _integrate_local_axis(axis: Dictionary, input: float, delta: float) -> void:

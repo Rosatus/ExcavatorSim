@@ -73,7 +73,7 @@ func run() -> void:
 	print("URBAN_RESULT ", result)
 	print("URBAN_PHASE_SECONDS ", phase_seconds)
 	print("URBAN_GOAL_OVERSHOOT_M ", overcut)
-	var passed: bool = result.state == "completed" and result.completed == 10 and result.count == 10
+	var passed: bool = result.state == "completed" and result.completed == result.count and result.count > 0
 	var max_remaining := -INF
 	var min_remaining := INF
 	for longitudinal in 100:

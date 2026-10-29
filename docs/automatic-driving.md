@@ -1,6 +1,6 @@
 # Automatic waypoint driving
 
-The product uses Godot-local fixed-tick guidance. `WaypointDriver` produces normalized commands; `TrackedChassisController` arbitrates manual/automatic input; the existing Jolt body remains the only chassis pose writer. Python and MCP are not runtime dependencies. There is no obstacle planner. Surface excavation jobs can request tracked reverse travel for station transfers; the training square retains forward travel.
+The product uses Godot-local fixed-tick guidance. `WaypointDriver` produces normalized commands; `TrackedChassisController` arbitrates manual/automatic input; the existing Jolt body remains the only chassis pose writer. Python and MCP are not runtime dependencies. There is no obstacle planner. Surface excavation jobs can request tracked reverse travel or a single straight wheeled retreat (within 3 degrees of the rear heading); the training square retains forward travel. Wheeled reverse uses a 6 cm arrival window and a low-speed approach rather than the forward corner radius. The short SY155W surface-sector regression verifies a 0.696 m retreat followed by cutting; general reverse manoeuvres remain unsupported.
 
 ## Use
 

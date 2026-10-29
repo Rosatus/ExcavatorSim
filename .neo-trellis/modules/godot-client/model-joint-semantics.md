@@ -222,6 +222,37 @@ pixi run python backend/scripts/sync_sy205_joint_contract.py [--check]
 
 ## 4. Validation / Error Matrix
 
+### Automatic local-axis work (observed, 2026-10-22)
+
+`SurfaceJobExecutor` now owns bounded local-axis commands while active:
+`MotionPresentation` still polls manual input first (which cancels automation),
+then integrates the automatic `boom_swing` / `boom_fold` demand through the
+existing local-axis integrator. Pause/cancel/failure clears those commands.
+Local DOFs remain outside Python Vector4 and the original authority frame chain.
+`project_work_context` reconstructs the presentation pivot hierarchy from the
+accepted physics frames and local-axis state, without using interpolated world
+transforms or changing the authoritative pose. This projected context is only
+used by the surface job; unrelated equipment assists retain their existing path.
+
+Common misjudgment: a host rig cutting proxy can be reused as the attached tool's
+local tooth. Correct: use the active attachment's tool-local cutting-edge contract
+after composing the mount. SY155W's host proxy already includes the neutral
+0.53 m coupler offset; applying it again displaced the automatic tooth by 0.53 m.
+`surface_sector_short_test.gd` now checks derived versus actual soil-frame tooth
+positions during motion (stationary cases below 0.05 mm; retreat below 9 mm).
+The short SY155W case also exposed that nominal radius alone does not guarantee
+near-body cutting at a specified depth: arm limits can leave teeth above the
+lowest brush envelope. Stalled measured cuts must fail explicitly, not be
+reported complete. See `docs/landxml-dtm.md` for the current conservative sector
+planner, short acceptance evidence and remaining human review.
+
+Review correction (2026-10-22): a cutter path point outside the support boundary
+does not imply its spherical brush is outside. The executor now subtracts each
+brush's world-space radius when checking forward support clearance; a focused
+regression rejects a clear centre whose dilated brush crosses the boundary.
+Measured finished cells are now skipped during selection, before any lift,
+orientation or transfer; pre-entry and final full-surface measurements remain.
+
 SY155W is a wheeled two-piece boom, with a source-specific authority neutral
 `[58, -47, -99, 97]` degrees (source `Work_Cycle` frame 91). Do not apply the
 single-boom SY135 zero convention to its hydraulic geometry. `tools/import_sy155w.py`

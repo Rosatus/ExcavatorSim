@@ -27,6 +27,7 @@ var cutting_tool := BucketSoilTool.new()
 var cutting_envelope := VoxelBucketCutter.new()
 var envelope_debug := {}
 var _envelope_points: Array[Vector3] = []
+var _envelope_radii := PackedFloat32Array()
 var verification := PackedVector3Array()
 var initial_heights := PackedFloat32Array()
 var verification_result := {}
@@ -48,6 +49,19 @@ var _dump_release_id := ""
 var _continuous_cut := false
 var _bite_distance := 0.18
 var _sweep_start := Vector3.ZERO
+var local_commands: Dictionary = {}
+var _local_targets: Dictionary = {}
+var _dump_target := 0.0
+var safety_height := Callable()
+var _corridor_points := PackedVector2Array()
+var _corridor_heights := PackedFloat32Array()
+var _corridor_timer := 0.0
+var _footprint := 2.5
+var transfers := 0
+var travel_m := 0.0
+var _previous_position := Vector3.ZERO
+var _last_remaining := INF
+var _stalled_passes := 0
 const LOAD_TARGET := 0.85
 const SLEW_TAIL_GAIN := 4.0
 ## Cartesian bucket positioning: conservative tooth deceleration of the boom/
@@ -80,6 +94,21 @@ func _joint_reached(ctx: EquipmentKinematicsContext, joint: String, target: floa
 	return absf(target - float(ctx.joint_positions.get(joint, 0.0))) < 0.001 and absf(float(ctx.joint_velocities.get(joint, 0.0))) < 0.003
 
 func _begin_dump(ctx: EquipmentKinematicsContext, next: String) -> void:
+	_swing_home = float(ctx.joint_positions.swing_joint)
+	_dump_target = _swing_home + (-PI / 2.0 if dump_right else PI / 2.0)
+	if station_index >= 0 and bool(stations[station_index].get("sector", false)):
+		var pivot: Vector3 = ctx.joint_pivot_world.swing_joint
+		var side: Vector3 = Vector3.UP.cross(stations[station_index].forward)
+		var safe := false
+		for turn in ([-PI / 2.0, PI / 2.0] if dump_right else [PI / 2.0, -PI / 2.0]):
+			var drop := pivot + Basis(Vector3.UP, turn) * (ctx.bucket_ref_world - pivot)
+			if absf((drop - ctx.chassis_transform.origin).dot(side)) > _footprint + 0.8:
+				_dump_target = _swing_home + turn
+				safe = true
+				break
+		if not safe:
+			fail("当前姿态没有避开支撑和转场通道的卸土位置")
+			return
 	_after_dump = next
 	_pre_dump_goal = goal
 	_carry_bucket = float(ctx.joint_positions.bucket_joint)
@@ -98,6 +127,7 @@ func _cut_contact(ctx: EquipmentKinematicsContext) -> Vector3:
 	var lowest := ctx.bucket_ref_world
 	envelope_debug = {}
 	_envelope_points.clear()
+	_envelope_radii.clear()
 	for path in paths:
 		var points: PackedVector3Array = path.points_voxels
 		var radii: PackedFloat32Array = path.radii_voxels
@@ -106,6 +136,7 @@ func _cut_contact(ctx: EquipmentKinematicsContext) -> Vector3:
 			var p: Vector3 = cutting_envelope.layout.voxel_to_world(points[i], cutting_envelope.voxel_scale_m)
 			p.y -= radii[i] * cutting_envelope.voxel_scale_m
 			_envelope_points.append(p)
+			_envelope_radii.append(radii[i] * cutting_envelope.voxel_scale_m)
 			path_low = minf(path_low, p.y)
 			if p.y < lowest.y:
 				lowest = p
@@ -122,6 +153,16 @@ func start(plan: Dictionary, surface: LandXmlSurface, measurement: DtmSurfaceSam
 		reason = String(plan.get("error", "运动学不可用"))
 		return false
 	stations = plan.stations.duplicate(true)
+	local_commands.clear()
+	_local_targets.clear()
+	_footprint = float(plan.get("footprint", 2.5))
+	transfers = 0
+	travel_m = 0.0
+	_previous_position = ctx.chassis_transform.origin
+	_corridor_points.clear()
+	_corridor_heights.clear()
+	if plan.has("footprint") and not _capture_corridor(ctx.chassis_transform.origin):
+		return false
 	verification = plan.get("verification", PackedVector3Array()).duplicate()
 	initial_heights = plan.get("initial_heights", PackedFloat32Array()).duplicate()
 	verification_result = {}
@@ -156,16 +197,19 @@ func transition(next: String) -> void:
 	_settled = 0
 
 func cancel(why := "operator_cancelled") -> void:
+	local_commands.clear()
 	drive_command = Vector2.ZERO
 	state = "cancelled"
 	reason = why
 
 func fail(why: String) -> void:
+	local_commands.clear()
 	drive_command = Vector2.ZERO
 	state = "failed"
 	reason = why
 
 func pause(why: String) -> void:
+	local_commands.clear()
 	drive_command = Vector2.ZERO
 	if active():
 		_resume_state = state
@@ -181,6 +225,7 @@ func resume() -> bool:
 
 func snapshot() -> Dictionary:
 	return {"state": state, "reason": reason, "station": station_index,
+		"transfers": transfers, "travel_m": travel_m,
 		"count": stations.size(), "completed": completed_stations, "vertex": vertex_index,
 		"verification": verification_result, "dump_cycles": dump_cycles, "simple_mode": simple_mode, "skipped_vertices": skipped_vertices}
 
@@ -215,6 +260,7 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 	if not active():
 		return Vector4.ZERO
 	drive_command = Vector2.ZERO
+	local_commands.clear()
 	if ctx == null or String(physics.get("authority_epoch", "")) != _epoch or identity != _identity:
 		fail("设备或世界已改变")
 		return Vector4.ZERO
@@ -233,13 +279,22 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 		return Vector4.ZERO
 	_stale = 0
 	_tick = tick
+	travel_m += Vector2(ctx.chassis_transform.origin.x - _previous_position.x, ctx.chassis_transform.origin.z - _previous_position.z).length()
+	_previous_position = ctx.chassis_transform.origin
+	_corridor_timer += delta
+	if state == "navigate" and _corridor_timer > 0.25:
+		_corridor_timer = 0.0
+		if not _corridor_safe():
+			fail("转场通道地形已改变或缺测")
+			navigation.cancel("unsafe_corridor")
+			return Vector4.ZERO
 	var payload: Dictionary = soil_payload.call() if soil_payload.is_valid() else {}
 	if not simple_mode and state in ["cut", "sweep", "verify"] and float(payload.get("fill_ratio", 0.0)) >= LOAD_TARGET:
 		_begin_dump(ctx, "approach")
 	if state == "dump_lift" and reached(ctx, delta):
 		transition("dump_swing")
 	if state in ["dump_swing", "dump_return"]:
-		var target := _swing_home + (-PI / 2.0 if dump_right else PI / 2.0) if state == "dump_swing" else _swing_home
+		var target := _dump_target if state == "dump_swing" else _swing_home
 		if _joint_reached(ctx, "swing_joint", target):
 			if state == "dump_swing":
 				transition("dump_open")
@@ -283,8 +338,15 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 			transition("finish_lift")
 		else:
 			station_index = next
+			vertex_index = 0
+			# A previous cut can cover neighbouring cells. Check before lifting,
+			# slewing or travelling to a cell that no longer needs excavation.
+			if _skip_finished_vertices():
+				return Vector4.ZERO
+			_local_targets.clear()
+			_last_remaining = INF
+			_stalled_passes = 0
 	if state == "select":
-		vertex_index = 0
 		_pass = 0
 		goal = ctx.bucket_ref_world
 		goal.y = clearance
@@ -301,13 +363,17 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 			var position: Vector3 = stations[station_index].position
 			var offset := position - ctx.chassis_transform.origin
 			offset.y = 0
-			if offset.length() < 0.05:
+			if offset.length() < (0.10 if bool(physics.get("locomotion_mode", "tracked") == "wheeled") else 0.05):
 				transition("orient")
 			else:
+				if not _corridor_safe():
+					fail("转场通道地形已改变或缺测")
+					return Vector4.ZERO
 				var reverse := offset.dot(physics.vehicle_forward_world) < 0
 				if not navigation.start(PackedVector3Array([position]), physics, {"reverse": reverse}):
 					fail("转场路线不可用")
 				else:
+					transfers += 1
 					transition("navigate")
 			return Vector4.ZERO
 	if state == "navigate":
@@ -317,6 +383,8 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 			fail("转场失败：" + navigation.reason)
 		return Vector4.ZERO
 	if state == "orient":
+		if bool(stations[station_index].get("sector", false)):
+			return _sector_orient(ctx)
 		var forward: Vector3 = physics.vehicle_forward_world
 		var f := Vector2(forward.x, forward.z).normalized()
 		var right := Vector2(-f.y, f.x)
@@ -394,6 +462,11 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 					_begin_vertex(ctx)
 		else:
 			_pass += 1
+			_stalled_passes = _stalled_passes + 1 if actual >= _last_remaining - 0.005 else 0
+			_last_remaining = actual
+			if _stalled_passes >= 3:
+				fail("当前姿态无法继续有效切削，请调整停车位置或缩小设计范围")
+				return Vector4.ZERO
 			if _pass > 25:
 				fail("切削未达到设计面")
 			else:
@@ -423,11 +496,18 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 		return Vector4.ZERO
 	var offset := goal - ctx.bucket_ref_world
 	var axis: Vector3 = stations[station_index].axis
-	if absf(offset.dot(Vector3(-axis.z, 0, axis.x))) > 0.12:
+	if state in ["lift", "finish_lift", "dump_lift"]:
+		axis = ctx.horizontal
+	if state in ["approach", "cut", "sweep"] and absf(offset.dot(Vector3(-axis.z, 0, axis.x))) > 0.12:
 		fail("目标超出当前作业平面")
 		return Vector4.ZERO
 	var contact := _cut_contact(ctx) if state in ["cut", "sweep"] else ctx.bucket_ref_world
 	if state in ["cut", "sweep"]:
+		if bool(stations[station_index].get("sector", false)):
+			var forward: Vector3 = stations[station_index].forward
+			if not _support_clear(ctx.chassis_transform.origin, forward):
+				fail("切削包络接近底盘支撑区，已停止")
+				return Vector4.ZERO
 		offset = goal - contact
 	var columns := ctx.rate_columns(contact, JOINTS)
 	var tooth_columns := ctx.rate_columns(ctx.bucket_ref_world, JOINTS)
@@ -468,6 +548,14 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 	var command: Vector3 = solved.commands
 	return Vector4(0, command.x, command.y, command.z)
 
+func _support_clear(origin: Vector3, forward: Vector3) -> bool:
+	# The cutter dilates every path point in all directions, not only down.
+	# Its near edge must stay outside support even when its centre is clear.
+	for i in _envelope_points.size():
+		if (_envelope_points[i] - origin).dot(forward) - _envelope_radii[i] < _footprint:
+			return false
+	return true
+
 func reached(ctx: EquipmentKinematicsContext, delta: float) -> bool:
 	var error := ctx.bucket_ref_world - goal
 	# Tooth speed from the joint chain plus chassis transport; arrival must be
@@ -502,7 +590,7 @@ func _row_height(index: int) -> float:
 	var actual := sampler.height_at(Vector2(point.x, point.z))
 	if not is_finite(actual):
 		return NAN
-	var axis: Vector3 = stations[station_index].axis
+	var axis: Vector3 = vertex.get("sample_axis", stations[station_index].axis)
 	var side := Vector3(-axis.z, 0, axis.x)
 	var half_width := float(vertex.get("lane_width", 1.0)) * 0.5
 	for sample in verification:
@@ -513,14 +601,15 @@ func _row_height(index: int) -> float:
 			actual = maxf(actual, measured)
 	return actual
 
-func _begin_vertex(_ctx: EquipmentKinematicsContext) -> void:
+## True means this station is finished or measurement failed; no motion needed.
+func _skip_finished_vertices() -> bool:
 	# Never lower into a row merely because it was present in the initial plan.
 	# Recheck after unloading too: deposits may have changed previously cut rows.
 	while vertex_index < stations[station_index].vertices.size():
 		var actual := _row_height(vertex_index)
 		if not is_finite(actual):
 			fail("进刀前复测缺失")
-			return
+			return true
 		var point: Vector3 = stations[station_index].vertices[vertex_index].target
 		if actual > point.y + Planner.TOLERANCE:
 			break
@@ -533,6 +622,11 @@ func _begin_vertex(_ctx: EquipmentKinematicsContext) -> void:
 		stations[station_index].complete = true
 		completed_stations += 1
 		transition("select")
+		return true
+	return false
+
+func _begin_vertex(_ctx: EquipmentKinematicsContext) -> void:
+	if _skip_finished_vertices():
 		return
 	_continuous_cut = false
 	goal = stations[station_index].vertices[vertex_index].target
@@ -540,3 +634,86 @@ func _begin_vertex(_ctx: EquipmentKinematicsContext) -> void:
 	goal += stations[station_index].axis * 0.45
 	goal.y = clearance
 	transition("approach")
+
+
+func _capture_corridor(origin: Vector3) -> bool:
+	if not safety_height.is_valid():
+		reason = "安全通道测量不可用"
+		return false
+	var end := origin
+	for station in stations:
+		if origin.distance_to(station.position) > origin.distance_to(end):
+			end = station.position
+	_corridor_points = Planner.corridor_samples(origin, end, _footprint)
+	var low := INF
+	var high := -INF
+	for point in _corridor_points:
+		var height: float = safety_height.call(point)
+		if not is_finite(height):
+			reason = "安全通道存在缺测"
+			return false
+		_corridor_heights.append(height)
+		low = minf(low, height)
+		high = maxf(high, height)
+	if high - low > 0.25:
+		reason = "安全通道不平整，请重新选择停车位置"
+		return false
+	return true
+
+
+func _corridor_safe() -> bool:
+	if _corridor_points.is_empty():
+		return true # Legacy caller, no sector policy.
+	if not safety_height.is_valid():
+		return false
+	var to := _previous_position
+	if station_index >= 0:
+		to = stations[station_index].position
+	# A vacated station may subsequently be cut. Only the CURRENT support
+	# and next travel corridor must remain intact, not the whole past route.
+	for point in Planner.corridor_samples(_previous_position, to, _footprint):
+		var height: float = safety_height.call(point)
+		if not is_finite(height) or absf(height - _corridor_heights[0]) > 0.15:
+			return false
+	return true
+
+
+func _sector_orient(ctx: EquipmentKinematicsContext) -> Vector4:
+	var point: Vector3 = stations[station_index].vertices[vertex_index].target
+	var radial := point - ctx.chassis_transform.origin
+	radial.y = 0
+	var axes: Dictionary = ctx.external.get("local_axes", {})
+	if _local_targets.is_empty():
+		for id in axes:
+			var axis: Dictionary = axes[id]
+			var desired := 0.0
+			if id == "boom_fold":
+				# Far work unfolds, near work folds. Settle before Cartesian motion.
+				desired = lerpf(0.14, 0.02, clampf((radial.length() - 3.0) / 2.0, 0, 1))
+			elif id == "boom_swing":
+				desired = clampf(Vector3(stations[station_index].forward).signed_angle_to(radial.normalized(), Vector3.UP) * 0.3, -0.3, 0.3)
+			_local_targets[id] = clampf(desired, float(axis.min), float(axis.max))
+	var local_ready := true
+	for id in _local_targets:
+		var axis: Dictionary = axes[id]
+		var error := float(_local_targets[id]) - float(axis.angle)
+		local_commands[id] = clampf(error * 2.5 / float(axis.rate), -0.25, 0.25)
+		local_ready = local_ready and absf(error) < 0.002
+	if not local_ready:
+		return Vector4.ZERO
+	local_commands.clear()
+	var direction := point - Vector3(ctx.joint_pivot_world.boom_joint)
+	direction.y = 0
+	var heading := ctx.horizontal
+	heading.y = 0
+	var error := heading.normalized().signed_angle_to(direction.normalized(), Vector3.UP)
+	var target := float(ctx.joint_positions.swing_joint) + error
+	if absf(error) < 0.002 and absf(float(ctx.joint_velocities.swing_joint)) < 0.003:
+		_settled += ctx.delta
+		if _settled > 0.1:
+			stations[station_index].axis = heading.normalized()
+			_swing_home = float(ctx.joint_positions.swing_joint)
+			_begin_vertex(ctx)
+	else:
+		_settled = 0
+	return Vector4(_joint_command(ctx, "swing_joint", target), 0, 0, 0)

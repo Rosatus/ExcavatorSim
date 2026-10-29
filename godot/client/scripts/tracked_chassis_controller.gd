@@ -908,8 +908,8 @@ func navigation_snapshot() -> Dictionary:
 func start_surface_job(surface: LandXmlSurface, sampler: DtmSurfaceSampler) -> bool:
 	if surface_job.active():
 		return false
-	if _jolt_runtime == null or not controller_enabled or not _input_focused or race_mode_enabled or _jolt_runtime.uses_wheels():
-		surface_job.reason = "请启动履带设备并退出竞速模式"
+	if _jolt_runtime == null or not controller_enabled or not _input_focused or race_mode_enabled:
+		surface_job.reason = "请启动设备并退出竞速模式"
 		return false
 	if _excavation_world == null:
 		surface_job.reason = "土方系统不可用"
@@ -923,7 +923,7 @@ func start_surface_job(surface: LandXmlSurface, sampler: DtmSurfaceSampler) -> b
 	surface_job.simple_mode = _excavation_world.simple_digging_enabled
 	surface_job.soil_payload = _excavation_world.get_selected_soil_payload_snapshot
 	surface_job.soil_visual = _excavation_world.get_soil_visual_snapshot
-	var ctx := _jolt_runtime.equipment_context(1.0 / 60.0)
+	var ctx := _surface_context(1.0 / 60.0)
 	if ctx == null:
 		return false
 	var bucket := DtmModel.bucket_state(_motion_presentation)
@@ -931,8 +931,18 @@ func start_surface_job(surface: LandXmlSurface, sampler: DtmSurfaceSampler) -> b
 		surface_job.reason = "切削工具或体素区不可用"
 		return false
 	var reach := (ctx.bucket_ref_world - ctx.chassis_transform.origin).dot(ctx.horizontal)
-	var plan := SurfaceJobPlanner.build(surface, sampler.height_at, ctx.chassis_transform.origin,
-		ctx.horizontal, float(bucket.get("width", 0)), reach)
+	var descriptor := PhysicsRigDescriptor.load_for_model(active_model_id).to_dictionary()
+	var tracks: Dictionary = descriptor.tracks
+	var footprint := Vector2(float(tracks.contact_length_m), float(tracks.contact_width_m)).length() * 0.5 + 0.4
+	var forward: Vector3 = _jolt_runtime.peek_post_step_snapshot().vehicle_forward_world
+	var plan := SurfaceJobPlanner.sector_plan(surface, sampler.height_at, ctx.chassis_transform.origin,
+		forward, float(bucket.get("width", 0)), reach, footprint)
+	surface_job.safety_height = func(p: Vector2) -> float:
+		# Inside the editable zone only current SDF is authoritative. Outside,
+		# use the existing ground query; never replace missing voxel data.
+		if sampler.zone.layout.owns_world_xz(p):
+			return sampler.height_at(p)
+		return _jolt_runtime._sample_soil_height(p)
 	if not String(plan.get("error", "")).is_empty():
 		surface_job.reason = plan.error
 		return false
@@ -940,6 +950,14 @@ func start_surface_job(surface: LandXmlSurface, sampler: DtmSurfaceSampler) -> b
 	set_level_assist_enabled(false)
 	_exit_slope_mode()
 	return surface_job.start(plan, surface, sampler, _jolt_runtime.peek_post_step_snapshot(), ctx, _surface_job_identity())
+
+
+func _surface_context(delta: float) -> EquipmentKinematicsContext:
+	var ctx := _jolt_runtime.equipment_context(delta)
+	if ctx == null or _motion_presentation == null:
+		return ctx
+	var frames := _jolt_runtime._articulation.frames_at_chassis(ctx.chassis_transform)
+	return _motion_presentation.project_work_context(ctx, frames)
 
 
 func _surface_job_identity() -> String:
@@ -1107,7 +1125,7 @@ func _step_authoritative_chassis(delta: float) -> void:
 		if surface_job.simple_mode != _excavation_world.simple_digging_enabled:
 			surface_job.fail("挖掘模式已改变，请重新开始任务")
 		equipment_axes = surface_job.step(delta, _jolt_runtime.peek_post_step_snapshot(),
-			_jolt_runtime.equipment_context(delta), _surface_job_identity(), waypoint_driver)
+			_surface_context(delta), _surface_job_identity(), waypoint_driver)
 		left = surface_job.drive_command.x
 		right = surface_job.drive_command.y
 		if surface_job.state == "failed":

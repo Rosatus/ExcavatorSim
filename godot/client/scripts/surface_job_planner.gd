@@ -6,6 +6,96 @@ extends RefCounted
 const TOLERANCE := 0.08
 const MAX_CELLS := 20000
 
+## Parking stays on a straight retreat corridor. A 150 degree fixed sector
+## never wraps behind the chassis. Cells retain their original verification
+## axis even when the cutting heading becomes radial.
+static func sector_plan(surface: LandXmlSurface, measure: Callable, origin: Vector3,
+		forward: Vector3, bucket_width: float, reach: float, footprint: float) -> Dictionary:
+	if not is_finite(footprint) or footprint <= 0:
+		return {"error": "底盘安全占地不可用"}
+	var plan := build(surface, measure, origin, forward, bucket_width * 0.55, reach)
+	if not String(plan.error).is_empty():
+		return plan
+	forward.y = 0
+	forward = forward.normalized()
+	var pending: Array = []
+	for station in plan.stations:
+		for vertex in station.vertices:
+			vertex["sample_axis"] = station.axis
+			pending.append(vertex)
+	var work: Array = []
+	var park := origin
+	var parking_index := 0
+	# Reach is the current working radius, not a manufacturer's maximum.
+	var maximum := maxf(reach + 0.6, footprint + 1.0)
+	var advance := 0.0
+	var side := Vector3.UP.cross(forward)
+	for vertex in pending:
+		var offset: Vector3 = vertex.target - origin
+		var lateral := absf(offset.dot(side))
+		if lateral > maximum * 0.8:
+			return {"error": "设计面过宽，请分区或将设备停在更合适的位置"}
+		advance = maxf(advance, offset.dot(forward) - sqrt(maximum * maximum - lateral * lateral) + 0.15)
+	park += forward * advance
+	for attempt in 80:
+		var accepted: Array = []
+		for vertex in pending:
+			var radial: Vector3 = vertex.target - park
+			radial.y = 0
+			var distance := radial.length()
+			if distance < footprint + bucket_width * 0.6 + 0.45 or distance > maximum:
+				continue
+			var axis := radial.normalized()
+			if axis.dot(forward) < cos(deg_to_rad(75.0)):
+				continue
+			# The entire cut envelope stays ahead of the protected retreat strip.
+			if radial.dot(forward) < footprint + bucket_width * 0.6 + 0.45:
+				continue
+			accepted.append(vertex)
+			work.append({"position": park, "axis": axis, "vertices": [vertex],
+				"complete": false, "retreat_row": parking_index, "sector": true,
+				"forward": forward, "footprint": footprint})
+		for vertex in accepted:
+			pending.erase(vertex)
+		if pending.is_empty():
+			break
+		# Move away from the excavation, never through it. If work is ahead of
+		# maximum reach, retreat cannot help: reject rather than skip that area.
+		var possible := false
+		for vertex in pending:
+			if (Vector3(vertex.target) - park).dot(forward) < maximum:
+				possible = true
+		if not possible:
+			break
+		park -= forward * 0.75
+		parking_index += 1
+	if not pending.is_empty():
+		return {"error": "目标超出安全前方扇区，请将设备停在作业面近侧并缩小设计范围"}
+	plan.stations = work
+	plan["parking_count"] = parking_index + 1 if not work.is_empty() else 0
+	plan["footprint"] = footprint
+	plan["forward"] = forward
+	return plan
+
+## Full swept disk (includes footprint and pivot/steering clearance), not
+## just the centreline. Missing or stepped ground is unsafe, never zero.
+static func corridor_samples(from: Vector3, to: Vector3, radius: float) -> PackedVector2Array:
+	var samples := PackedVector2Array()
+	var seen := {}
+	var count := maxi(1, ceili(from.distance_to(to) / 0.25))
+	for i in count + 1:
+		var center := from.lerp(to, float(i) / count)
+		var steps := ceili(radius / 0.25)
+		for x in range(-steps, steps + 1):
+			for z in range(-steps, steps + 1):
+				var offset := Vector2(x, z) * 0.25
+				if offset.length() <= radius:
+					var point := (Vector2(center.x, center.z) + offset).snapped(Vector2(0.25, 0.25))
+					if not seen.has(point):
+						seen[point] = true
+						samples.append(point)
+	return samples
+
 static func build(surface: LandXmlSurface, measure: Callable, origin: Vector3,
 		axis: Vector3, bucket_width: float, reach: float, span := 1.0) -> Dictionary:
 	if surface == null or not measure.is_valid() or not origin.is_finite() or not axis.is_finite() or not is_finite(bucket_width) or bucket_width <= 0 or not is_finite(reach) or reach <= 0 or not is_finite(span) or span <= 0:

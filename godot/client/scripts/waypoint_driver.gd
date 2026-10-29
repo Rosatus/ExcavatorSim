@@ -77,11 +77,18 @@ func start(route: PackedVector3Array, snapshot: Dictionary, parameters: Dictiona
 	if not is_finite(next_belt) or next_belt <= 0 or not is_finite(next_gauge) or next_gauge <= 0 or not is_finite(next_wheelbase) or next_wheelbase <= 0 or not is_finite(next_steer) or next_steer <= 0 or next_steer >= PI * 0.5:
 		return false
 	if next_wheeled:
+		if bool(parameters.get("reverse", false)):
+			# Surface jobs reserve a straight retreat corridor. Do not silently
+			# replace reverse with a forward U-turn through the excavation.
+			var direction := route[0] - (snapshot.body_transform as Transform3D).origin
+			direction.y = 0
+			if route.size() != 1 or direction.normalized().dot(-Vector3(snapshot.vehicle_forward_world)) < cos(deg_to_rad(3)):
+				return false
 		for i in range(1, route.size()):
 			if Vector2(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z).length() < next_wheelbase / tan(next_steer) * 2.16:
 				return false
 	wheeled = next_wheeled
-	reverse = bool(parameters.get("reverse", false)) and not wheeled
+	reverse = bool(parameters.get("reverse", false))
 	belt_speed = next_belt
 	track_width = next_gauge
 	wheelbase = next_wheelbase
@@ -205,8 +212,8 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 	if _no_progress_s > (35.0 if wheeled else 12.0):
 		_fail("no_progress")
 		return stopped
-	var arrival_radius := ARRIVAL_RADIUS if wheeled else TRACK_ARRIVAL_RADIUS
-	var stop_speed := STOP_SPEED if wheeled else TRACK_STOP_SPEED
+	var arrival_radius := (0.06 if reverse else ARRIVAL_RADIUS) if wheeled else TRACK_ARRIVAL_RADIUS
+	var stop_speed := (0.025 if reverse else STOP_SPEED) if wheeled else TRACK_STOP_SPEED
 	if distance_m <= arrival_radius:
 		state = "braking"
 	if state == "braking":
@@ -318,11 +325,13 @@ func _wheel_command(_snapshot: Dictionary, p: Vector2, forward: Vector2, right: 
 	var desired := 1.0
 	if index == points.size() - 1:
 		desired = minf(desired, sqrt(2.0 * BRAKE_ACCEL * maxf(p.distance_to(b) - 0.12, 0)))
+		if reverse:
+			desired = minf(0.6, maxf(0.03, (p.distance_to(b) - 0.025) * 1.4))
 	if offset.dot(forward) < -0.5:
 		desired = 0.6
 	var throttle := clampf(0.16 + 0.8 * (desired - speed), 0.0, 0.7)
 	var brake := clampf((speed - desired - 0.1) * 1.5, 0, 1)
-	return Vector3(throttle if brake == 0 else 0.0, brake, steer)
+	return Vector3((throttle if brake == 0 else 0.0) * (-1.0 if reverse else 1.0), brake, steer * (-1.0 if reverse else 1.0))
 
 
 func snapshot() -> Dictionary:

@@ -19,13 +19,16 @@ func check_finished_rows() -> void:
 		{"target": Vector3(0, -1, 0), "lane_width": 1.0}]}]
 	job.verification = PackedVector3Array([Vector3(0.4, -1, 0.4), Vector3(0.4, -1, 0.2), Vector3(0.4, -1, 0)])
 	measurement.shoulder = -0.8
+	job.state = "select"
+	check(not job._skip_finished_vertices() and job.state == "select" and job.vertex_index == 0, "preselection retains unfinished shoulder without issuing motion")
 	job._begin_vertex(null)
 	check(job.state == "approach" and job.vertex_index == 0, "finished center cannot skip residual shoulder")
 	measurement.shoulder = NAN
 	job._begin_vertex(null)
 	check(job.state == "failed" and job.vertex_index == 0, "missing shoulder cannot skip row")
 	measurement.shoulder = -0.98
-	job._begin_vertex(null)
+	job.state = "select"
+	check(job._skip_finished_vertices(), "finished station skipped before lift or orientation")
 	check(job.state == "select" and job.skipped_vertices == 3 and job.completed_stations == 1, "long sweep skips all measured finished rows without lowering")
 	check(job.stations[0].complete, "finished station advances through ordinary selection")
 
@@ -37,6 +40,7 @@ func check(value: bool, message: String) -> void:
 		failures.append(message)
 
 func run() -> void:
+	check_sector_policy()
 	var reference_rig := PhysicsRigDescriptor.load_for_model("sy135")
 	var neo_rig := PhysicsRigDescriptor.load_for_model("sy135neo")
 	check(reference_rig.is_valid_for("sy135", reference_rig.model_version()), "SY135 reference hash and contract valid")
@@ -128,3 +132,58 @@ func run() -> void:
 		push_error(failure)
 	print("SURFACE_JOB_CONTRACT ", "PASS" if failures.is_empty() else "FAIL")
 	quit(0 if failures.is_empty() else 1)
+
+
+func check_sector_policy() -> void:
+	var surface: LandXmlSurface = LandXmlSurface.parse(DtmModel.demo_xml("pit", Vector3(0, 0, 7), 1)).surfaces[0]
+	surface.translation = Vector3(surface.source_origin.e, surface.source_origin.h, surface.source_origin.n)
+	var plan := SurfaceJobPlanner.sector_plan(surface, func(_p: Vector2) -> float: return 0.0,
+		Vector3.ZERO, Vector3.BACK, 1.0, 5.0, 2.3)
+	check(plan.error.is_empty(), "wide face has a sector plan")
+	if plan.error.is_empty():
+		var parks := {}
+		for station in plan.stations:
+			parks[station.position] = true
+			var offset: Vector3 = station.vertices[0].target - station.position
+			offset.y = 0
+			check(offset.normalized().dot(Vector3.BACK) >= cos(deg_to_rad(75)), "sector stays within fixed 150 degrees")
+			check(offset.z > 2.3, "targets protect support and rear retreat strip")
+		check(parks.size() < plan.stations.size(), "multiple directions share each parking location")
+	var job := SurfaceJobExecutor.new()
+	job._footprint = 1.0
+	job._envelope_points = [Vector3(0, -1, 1.1)]
+	job._envelope_radii = PackedFloat32Array([0.2])
+	check(not job._support_clear(Vector3.ZERO, Vector3.BACK), "brush radius crossing support rejected despite clear centre")
+	job._envelope_points = [Vector3(0, -1, 1.3)]
+	check(job._support_clear(Vector3.ZERO, Vector3.BACK), "full brush outside support admitted")
+	job.stations = [{"position": Vector3(0, 0, -1)}]
+	job.safety_height = func(_p: Vector2) -> float: return 0.0
+	check(job._capture_corridor(Vector3.ZERO), "flat corridor admitted")
+	job.station_index = 0
+	check(job._corridor_safe(), "unchanged corridor admitted")
+	job.safety_height = func(p: Vector2) -> float: return -0.5 if p.x > 0.4 else 0.0
+	check(not job._corridor_safe(), "off-center wheel/track hole blocks transfer")
+	job.safety_height = func(_p: Vector2) -> float: return NAN
+	check(not job._corridor_safe(), "unknown corridor blocks transfer")
+	job.local_commands = {"boom_fold": 0.5}
+	job.state = "orient"
+	job.pause("menu")
+	check(job.local_commands.is_empty(), "pause clears extra axis commands")
+	for identity in ["other_model:tool", "model:other_tool"]:
+		job.state = "orient"
+		job._epoch = "epoch"
+		job._identity = "model:tool"
+		job.local_commands = {"boom_fold": 0.5}
+		job.step(1.0/60, {"authority_epoch": "epoch"}, EquipmentKinematicsContext.new(), identity, WaypointDriver.new())
+		check(job.state == "failed" and job.local_commands.is_empty(), "model/tool identity change retires local-axis work")
+	var physics := {"configured": true, "body_transform": Transform3D.IDENTITY, "linear_velocity": Vector3.ZERO,
+		"angular_velocity": Vector3.ZERO, "vehicle_forward_world": Vector3.FORWARD,
+		"authority_epoch": "test", "physics_tick": 1, "grounded": true, "locomotion_mode": "wheeled"}
+	var driver := WaypointDriver.new()
+	check(driver.start(PackedVector3Array([Vector3.BACK]), physics, {"reverse": true}), "wheel straight retreat accepted")
+	var command := Vector3.ZERO
+	for i in 30:
+		physics.physics_tick += 1
+		command = driver.step(1.0 / 60, physics)
+	check(command.x < 0 and absf(command.z) < 0.001, "wheel retreat commands reverse without U-turn")
+	check(not driver.start(PackedVector3Array([Vector3(1, 0, 1)]), physics, {"reverse": true}), "wheel curved retreat rejected")
