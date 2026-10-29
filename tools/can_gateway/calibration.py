@@ -43,6 +43,8 @@ class CalibrationParams:
     m_lFQ: float
     m_lCF: float
     m_lQV: float
+    # [length] second arm segment (zero for conventional excavators)
+    m_lFQ2: float
     bucketWidth: float
     # [angle] (deg)
     m_angNQF: float
@@ -63,15 +65,31 @@ class CalibrationParams:
     GO_Ty: float
     GO_Tz: float
     pitch_error_IMU_Boom2: float | None = None
+    # [imu_car] side-swing sensor zero offset (degrees).  The field is
+    # optional for legacy profiles and defaults to zero.
+    swing_error_IMU_Car: float = 0.0
+    # Persisted sensor status is metadata; it does not alter projection.
+    slew_sensor_calibrated: bool = False
+    swing_boom_sensor_calibrated: bool = False
+
+    @property
+    def pitch_error_IMU_Arm2(self) -> float | None:
+        """Canonical GuideSystem name for the second-arm IMU offset.
+
+        ``pitch_boom2`` was used by the first gateway implementation for the
+        same sensor. Keep the old storage/attribute as a compatibility alias
+        while exposing the name emitted by current calibration files.
+        """
+        return self.pitch_error_IMU_Boom2
 
     @property
     def go_vehicle_m(self) -> Vector3:
-        """GNSS-to-work-equipment origin offset in the vehicle frame."""
+        """GNSS antenna to slew center offset in the vehicle frame."""
         return (self.GO_Tx, self.GO_Ty, self.GO_Tz)
 
     @property
     def oc_vehicle_m(self) -> Vector3:
-        """Antenna-to-vehicle-origin offset in the vehicle frame."""
+        """Slew center to boom pivot offset in the vehicle frame."""
         return (self.OC_Tx, self.OC_Ty, self.OC_Tz)
 
 
@@ -265,12 +283,17 @@ def parse_calibration(document: dict[str, Any]) -> CalibrationParams:
         m_lFQ=_positive(length, "m_lFQ"),
         m_lCF=_positive(length, "m_lCF"),
         m_lQV=_positive(length, "m_lQV"),
+        # m_lFQ2 was added to the shared GuideSystem schema. Old gateway
+        # profiles omit it; zero is the documented value for non-articulated
+        # machines and preserves their behavior.
+        m_lFQ2=_nonnegative(length, "m_lFQ2", default=0.0),
         bucketWidth=_positive(length, "bucketWidth"),
         m_angNQF=_number(angle, "m_angNQF"),
         m_angKQV=_number(angle, "m_angKQV"),
         roll_error_IMU_Car=_number(car, "roll"),
         pitch_error_IMU_Car=_number(car, "pitch"),
         yaw_error_IMU_Car=_number(car, "yaw"),
+        swing_error_IMU_Car=_number(car, "swing") if "swing" in car else 0.0,
         pitch_error_IMU_Boom=_number(component, "pitch_boom"),
         pitch_error_IMU_Arm=_number(component, "pitch_arm"),
         pitch_error_IMU_Bkt=_number(component, "pitch_bucket"),
@@ -280,9 +303,15 @@ def parse_calibration(document: dict[str, Any]) -> CalibrationParams:
         GO_Tx=_number(offset, "GO_Tx"),
         GO_Ty=_number(offset, "GO_Ty"),
         GO_Tz=_number(offset, "GO_Tz"),
-        pitch_error_IMU_Boom2=_number(component, "pitch_boom2")
-        if "pitch_boom2" in component
-        else None,
+        pitch_error_IMU_Boom2=_second_arm_error(component),
+        slew_sensor_calibrated=_boolean(_table(document, "slew_sensor"), "calibrated")
+        if "slew_sensor" in document
+        else False,
+        swing_boom_sensor_calibrated=_boolean(
+            _table(document, "swing_boom_sensor"), "calibrated"
+        )
+        if "swing_boom_sensor" in document
+        else False,
     )
 
 
@@ -303,11 +332,46 @@ def _number(table: dict[str, Any], key: str) -> float:
     return result
 
 
+def _boolean(table: dict[str, Any], key: str) -> bool:
+    value = table.get(key)
+    if not isinstance(value, bool):
+        raise CalibrationError(f"{key} must be boolean")
+    return value
+
+
 def _positive(table: dict[str, Any], key: str) -> float:
     value = _number(table, key)
     if value <= 0.0:
         raise CalibrationError(f"{key} must be positive")
     return value
+
+
+def _nonnegative(table: dict[str, Any], key: str, *, default: float | None = None) -> float:
+    if key not in table:
+        if default is None:
+            raise CalibrationError(f"missing calibration value {key}")
+        return default
+    value = _number(table, key)
+    if value < 0.0:
+        raise CalibrationError(f"{key} must be non-negative")
+    return value
+
+
+def _second_arm_error(component: dict[str, Any]) -> float | None:
+    """Read canonical ``pitch_arm2`` with the legacy alias as fallback."""
+    canonical = component.get("pitch_arm2")
+    legacy = component.get("pitch_boom2")
+    if canonical is not None and legacy is not None:
+        canonical_value = _number(component, "pitch_arm2")
+        legacy_value = _number(component, "pitch_boom2")
+        if canonical_value != legacy_value:
+            raise CalibrationError("pitch_arm2 and legacy pitch_boom2 disagree")
+        return canonical_value
+    if canonical is not None:
+        return _number(component, "pitch_arm2")
+    if legacy is not None:
+        return _number(component, "pitch_boom2")
+    return None
 
 
 # ── Local maths ──────────────────────────────────────────────────────────────

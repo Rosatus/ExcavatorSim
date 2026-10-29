@@ -10,6 +10,7 @@ the code scopes below. Verify implementation facts against current code.
 |---|---|---|
 | [Backend](modules/backend/index.md) | backend/, protocol/, assets/ | Backend implementation; shared protocol and asset constraints also apply outside backend ownership |
 | [Godot client](modules/godot-client/index.md) | godot/client/, docs/godot-integration.md | Client implementation and integration contracts |
+| [CAN gateway](modules/can-gateway.md) | tools/can_gateway/ | CAN projection and per-model calibration migration |
 
 Paths outside these routes are not yet mapped; inspect their relevant entry
 points and extend the map and routes together when their scope is established.

@@ -95,10 +95,27 @@ def load_qml_profile(
     try:
         calibration_doc = tomllib.loads(calibration_bytes.decode("utf-8-sig"))
         calibration = parse_calibration(calibration_doc)
+        if "machine" in calibration_doc:
+            machine = _table(calibration_doc, "machine")
+            machine_type = _integer(machine, "excavatorType")
+            expected_machine_type = {"sy135": 1, "sy80u": 2, "sy155w": 3}[model_id]
+            if machine_type != expected_machine_type:
+                raise QmlProfileError(
+                    f"machine.excavatorType={machine_type} does not match "
+                    f"{model_id} (expected {expected_machine_type})"
+                )
     except (UnicodeDecodeError, tomllib.TOMLDecodeError, CalibrationError) as exc:
         raise QmlProfileError(f"invalid QML calibration {calibration_path}: {exc}") from exc
+    if model_id == "sy80u" and abs(calibration.swing_error_IMU_Car) > 1e-12:
+        raise QmlProfileError(
+            "imu_car.swing is non-zero, but CAN gateway receiver compensation "
+            "is not supported yet; use zero until the receiver formula is verified"
+        )
     if model_id == "sy155w" and calibration.pitch_error_IMU_Boom2 is None:
-        raise QmlProfileError("SY155W calibration requires imu_component.pitch_boom2")
+        raise QmlProfileError(
+            "SY155W calibration requires imu_component.pitch_arm2 "
+            "(legacy pitch_boom2 is also accepted)"
+        )
 
     frames = _table(profile_doc, "frames")
     required_frames = {"body_imu": "upper", "rtk_attitude": "upper", "slew_center": "upper"}

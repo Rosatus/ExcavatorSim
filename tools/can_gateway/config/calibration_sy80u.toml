@@ -10,7 +10,7 @@
 # [imu_component]
 # pitch_boom: 动臂 IMU 俯仰角安装误差；pitch_arm: 斗杆 IMU 俯仰角安装误差；pitch_bucket: 铲斗 IMU 俯仰角安装误差。
 # [offset]
-# OC_Tx/OC_Ty/OC_Tz: 天线到车体原点 X/Y/Z 向偏移；GO_Tx/GO_Ty/GO_Tz: GNSS 到工作装置原点 X/Y/Z 向偏移。
+# GO_Tx/GO_Ty/GO_Tz: GNSS 天线 → 回转中心 X/Y/Z 偏移；OC_Tx/OC_Ty/OC_Tz: 回转中心 → 动臂支点 X/Y/Z 偏移。
 # [slew_sensor]
 # calibrated: 回转传感器零点标定状态（true/false）。
 # [swing_boom_sensor]
@@ -21,11 +21,15 @@
 [meta]
 schema_version = 2
 
+[machine]
+excavatorType = 2
+
 [length]
 m_lMN = 0.4930
 m_lNQ = 0.2900
 m_lQK = 0.3750
 m_lMK = 0.4220
+m_lFQ2 = 0.0000
 m_lFQ = 2.5294
 m_lCF = 4.6543
 m_lQV = 1.1927
@@ -39,11 +43,13 @@ m_angKQV = 108.4000
 roll = 0.0575
 pitch = -0.4300
 yaw = -0.6676
+swing = 0.0000
 
 [imu_component]
 pitch_boom = -0.7980
 pitch_arm = 1.5965
 pitch_bucket = 9.1512
+pitch_arm2 = 0.0000
 
 [offset]
 OC_Tx = 0.1850

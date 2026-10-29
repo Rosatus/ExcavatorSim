@@ -1,6 +1,7 @@
 {
   "status_keys": [
     "can_interface",
+    "elevation_guidance",
     "event_earliest_sequence",
     "event_sequence",
     "godot_connected",

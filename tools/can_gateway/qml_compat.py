@@ -255,6 +255,10 @@ class QmlCanMapper:
         )
         matrix = quat_to_matrix(relation)
         # R = Ry(side swing) Rx(boom). The first column is independent of boom.
+        # The receiver currently has no verified formula for applying the
+        # persisted ICT ``imu_car.swing`` zero-point error.  QML profiles
+        # therefore reject non-zero values during loading rather than silently
+        # changing the mechanism-coordinate angle here.
         return math.degrees(math.atan2(-matrix[2][0], matrix[0][0]))
 
 

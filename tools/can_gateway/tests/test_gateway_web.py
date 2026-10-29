@@ -81,6 +81,35 @@ class GatewayWebApiTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(denied_preview.status, 403)
         self.assertEqual((await denied_preview.json())["error"]["code"], "managed_mode_read_only")
 
+    async def test_elevation_calibration_managed_origin_and_instance_contract(self) -> None:
+        forbidden = await self.client.post(
+            "/api/v1/elevation/calibrate", json={"instance_id": "session"},
+            headers={"Origin": "https://untrusted.example"},
+        )
+        self.assertEqual(forbidden.status, 403)
+        missing = await self.client.post("/api/v1/elevation/calibrate", json={})
+        self.assertEqual(missing.status, 400)
+        self.assertEqual(self.core.take_commands(), [])
+
+        async def owner() -> None:
+            while True:
+                commands = self.core.take_commands()
+                if commands:
+                    command = commands[0]
+                    self.assertEqual(command.kind, "elevation_calibrate")
+                    self.assertEqual(command.payload, {"instance_id": "session"})
+                    self.core.complete(command, {"status": {"elevation_guidance": {"calibrated": True}}})
+                    return
+                await asyncio.sleep(0)
+
+        task = asyncio.create_task(owner())
+        response = await self.client.post(
+            "/api/v1/elevation/calibrate", json={"instance_id": "session"}
+        )
+        await task
+        self.assertEqual(response.status, 200)
+        self.assertTrue((await response.json())["result"]["status"]["elevation_guidance"]["calibrated"])
+
     async def test_preview_is_allowlisted_and_submitted_to_the_owner(self) -> None:
         self.core.mode = "standalone"
         unknown = await self.client.post(

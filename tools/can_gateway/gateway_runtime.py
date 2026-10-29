@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
 import socket
@@ -36,6 +37,58 @@ class GatewayRuntimeError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.status = status
+
+
+class ElevationGuidanceState:
+    """Owner-thread zero reference; stale readings never masquerade as live values."""
+
+    MAX_AGE_S = 1.0
+
+    def __init__(self, model_id: str) -> None:
+        self.model_id = model_id
+        self.instance_id = uuid.uuid4().hex
+        self.reference_m: float | None = None
+        self.elevation_m: float | None = None
+        self.received_s: float | None = None
+        self.error = "等待模拟器姿态数据"
+
+    def update(self, elevation_m: float, now_s: float) -> None:
+        if not math.isfinite(elevation_m):
+            self.invalidate("齿尖高程计算结果无效")
+            return
+        self.elevation_m = elevation_m
+        self.received_s = now_s
+        self.error = ""
+
+    def invalidate(self, error: str) -> None:
+        self.elevation_m = None
+        self.received_s = None
+        self.error = error
+
+    def snapshot(self, now_s: float) -> dict[str, Any]:
+        fresh = self.received_s is not None and 0 <= now_s - self.received_s <= self.MAX_AGE_S
+        valid = fresh and self.elevation_m is not None and not self.error
+        return {
+            "instance_id": self.instance_id,
+            "model_id": self.model_id,
+            "valid": valid,
+            "calibrated": self.reference_m is not None,
+            "elevation_m": self.elevation_m if valid else None,
+            "relative_elevation_m": self.elevation_m - self.reference_m
+            if valid and self.reference_m is not None else None,
+            "error": "" if valid else self.error or "模拟器姿态数据已超时",
+        }
+
+    def calibrate(self, instance_id: object, now_s: float) -> dict[str, Any]:
+        if instance_id != self.instance_id:
+            raise GatewayRuntimeError(
+                "elevation_instance_changed", "Gateway 或机型已变化，请刷新后重新校准", status=409
+            )
+        reading = self.snapshot(now_s)
+        if not reading["valid"]:
+            raise GatewayRuntimeError("elevation_unavailable", reading["error"], status=409)
+        self.reference_m = self.elevation_m
+        return self.snapshot(now_s)
 
 
 @dataclass(frozen=True)
@@ -77,6 +130,7 @@ class GatewayStatus:
     event_sequence: int
     event_earliest_sequence: int
     log_dropped_records: int
+    elevation_guidance: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

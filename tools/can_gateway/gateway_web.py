@@ -134,6 +134,7 @@ class GatewayWebServer:
         app[CORE_KEY] = self.core
         app.middlewares.append(self._error_middleware)
         app.router.add_get("/api/v1/status", self._status)
+        app.router.add_post("/api/v1/elevation/calibrate", self._elevation_calibrate)
         app.router.add_get("/api/v1/events", self._events)
         app.router.add_get("/api/v1/logs/current", self._current_log)
         app.router.add_get("/api/v1/logs/archive", self._archive_logs)
@@ -178,6 +179,22 @@ class GatewayWebServer:
 
     async def _status(self, _request: web.Request) -> web.Response:
         return web.json_response({"status": self.core.snapshot().to_dict()})
+
+    async def _elevation_calibrate(self, request: web.Request) -> web.Response:
+        # Native Godot requests omit Origin. Browser mutations must originate
+        # from this loopback console; JSON + no CORS blocks cross-site forms.
+        origin = request.headers.get("Origin")
+        if origin is not None and origin.rstrip("/") != self.url:
+            raise GatewayRuntimeError("origin_forbidden", "origin is not local console", status=403)
+        body = await _read_json_object(request)
+        self._require_fields(body, {"instance_id", "request_id"})
+        instance_id = body.get("instance_id")
+        if not isinstance(instance_id, str) or not instance_id:
+            raise GatewayRuntimeError("instance_id_required", "instance_id is required")
+        return await self._submit(
+            request, "elevation_calibrate", {"instance_id": instance_id}, body,
+            require_revision=False,
+        )
 
     async def _events(self, request: web.Request) -> web.StreamResponse:
         origin = request.headers.get("Origin")

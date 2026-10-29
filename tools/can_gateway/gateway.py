@@ -20,6 +20,10 @@ import webbrowser
 from collections.abc import Callable
 from pathlib import Path
 
+from calibration import CalibrationError
+from elevation_guidance import tooth_elevation_m
+from gateway_runtime import ElevationGuidanceState
+
 from can0_setup import CAN_INTERFACE, Can0SetupError, prepare_can0, restart_can0
 from can_channel import CanChannel
 from can_console import CanConsoleRuntime, canonical_can_key
@@ -380,6 +384,8 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
 
     current_model = args.model
     initial_mapper = qml_mapper
+    elevation_mapper = QmlCanMapper(qml_mapper.profile) if qml_mapper else None
+    elevation_state = ElevationGuidanceState(current_model)
     try:
         protocol = protocol_codec(current_model)
         operator_dbc, can_console = model_console(args, current_model)
@@ -693,6 +699,7 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 can_console.stop()
                 publish_can_console()
         core.publish(
+            elevation_guidance=elevation_state.snapshot(monotonic_s),
             recording=recording,
             timed_can_active=timed_can.active,
             ict_active=active_ict_seq is not None
@@ -734,8 +741,16 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 "dbc_message_preview",
                 "console_message_preview",
                 "console_export",
+                "elevation_calibrate",
             }:
                 core.require_revision(command)
+            if command.kind == "elevation_calibrate":
+                reading = elevation_state.calibrate(
+                    command.payload.get("instance_id"), time.monotonic()
+                )
+                status = core.publish(elevation_guidance=reading)
+                core.complete(command, {"status": status.to_dict()})
+                return
             if command.kind == "tcp_rebind":
                 host = validate_tcp_host(command.payload.get("host"))
                 port = command.payload.get("port")
@@ -1217,6 +1232,8 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                         print(f"PC001 listener restart failed: {exc}", file=sys.stderr)
                 current_model = requested_model
                 protocol, qml_mapper = next_protocol, next_mapper
+                elevation_mapper = QmlCanMapper(next_mapper.profile) if next_mapper else None
+                elevation_state = ElevationGuidanceState(current_model)
                 operator_dbc, can_console = next_operator, next_console
                 scheduler = FrameScheduler(rates)
                 publish_operator_dbc()
@@ -1224,6 +1241,17 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 core.emit_event("model_changed", "godot", model=current_model)
                 print(f"CAN model selected: {current_model}")
             last_godot_telemetry_s = time.monotonic()
+            if elevation_mapper is None:
+                elevation_state.invalidate("当前机型没有可用的高程标定配置")
+            else:
+                try:
+                    projection = elevation_mapper.project(sample)
+                    elevation_state.update(
+                        tooth_elevation_m(projection, elevation_mapper.profile),
+                        last_godot_telemetry_s,
+                    )
+                except (CalibrationError, QmlMappingError, ValueError) as exc:
+                    elevation_state.invalidate(str(exc))
             sinks = active_sinks()
             if sinks:
                 try:

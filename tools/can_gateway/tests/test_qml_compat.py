@@ -77,18 +77,47 @@ def make_sample(
 
 class QmlProfileTest(unittest.TestCase):
     def test_shipped_calibrations_match_reference_schema(self) -> None:
-        reference_path = TOOLS_DIR.parents[1] / "assets" / "calibration" / "calibration.toml"
-        reference = tomllib.loads(reference_path.read_text(encoding="utf-8-sig"))
-        for model in ("sy135", "sy80u"):
+        # Explicit shared calibration schema; the older immutable asset fixture
+        # remains available for historical backend tests.
+        fields = {
+            "meta": {"schema_version"},
+            "machine": {"excavatorType"},
+            "length": {"m_lMN", "m_lNQ", "m_lQK", "m_lMK", "m_lCF", "m_lFQ", "m_lFQ2", "m_lQV", "bucketWidth"},
+            "angle": {"m_angNQF", "m_angKQV"},
+            "imu_car": {"roll", "pitch", "yaw", "swing"},
+            "imu_component": {"pitch_boom", "pitch_arm", "pitch_arm2", "pitch_bucket"},
+            "offset": {"GO_Tx", "GO_Ty", "GO_Tz", "OC_Tx", "OC_Ty", "OC_Tz"},
+            "slew_sensor": {"calibrated"},
+            "swing_boom_sensor": {"calibrated"},
+            "sensor": {"type"},
+        }
+        for model, machine_type in (("sy135", 1), ("sy80u", 2), ("sy155w", 3)):
             with self.subTest(model=model):
                 path = TOOLS_DIR / "config" / f"calibration_{model}.toml"
                 document = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-                self.assertEqual(document.keys(), reference.keys())
-                self.assertEqual(document["meta"], reference["meta"])
-                for table, fields in reference.items():
-                    self.assertEqual(document[table].keys(), fields.keys())
-                    for key, value in fields.items():
-                        self.assertIs(type(document[table][key]), type(value), f"{table}.{key}")
+                self.assertEqual(document.keys(), fields.keys())
+                for table, keys in fields.items():
+                    self.assertEqual(document[table].keys(), keys)
+                self.assertEqual(document["meta"]["schema_version"], 2)
+                self.assertEqual(document["machine"]["excavatorType"], machine_type)
+
+    def test_machine_type_must_match_profile(self) -> None:
+        original = load_qml_profile(BUILTIN_PROFILE).calibration_path.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "calibration.toml"
+            for value, message in (("2", "does not match"), ("4", "does not match"), ("true", "must be an integer"), ("1.0", "must be an integer")):
+                with self.subTest(value=value):
+                    path.write_text(original.replace("excavatorType = 1", f"excavatorType = {value}"), encoding="utf-8")
+                    with self.assertRaisesRegex(QmlProfileError, message):
+                        load_qml_profile(BUILTIN_PROFILE, path)
+
+    def test_legacy_calibration_without_machine_remains_loadable(self) -> None:
+        original = load_qml_profile(BUILTIN_PROFILE).calibration_path.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "calibration.toml"
+            path.write_text(original.replace("[machine]\nexcavatorType = 1\n", ""), encoding="utf-8")
+            profile = load_qml_profile(BUILTIN_PROFILE, path)
+            self.assertEqual(profile.model_id, "sy135")
 
     def test_builtin_profiles_use_per_model_config_files(self) -> None:
         with tempfile.TemporaryDirectory() as directory, chdir(directory):

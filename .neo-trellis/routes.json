@@ -19,6 +19,14 @@
       "knowledge": [
         ".neo-trellis/modules/godot-client/index.md"
       ]
+    },
+    {
+      "paths": [
+        "tools/can_gateway/"
+      ],
+      "knowledge": [
+        ".neo-trellis/modules/can-gateway.md"
+      ]
     }
   ]
 }

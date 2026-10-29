@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
+import webContract from "./test/web_contract.json";
 import { formatFreshness } from "./freshness";
 import { formatSignalValue } from "./signalFormat";
 import type { CanConsoleMessage, CanConsoleSnapshot, GatewayStatus } from "./types";
@@ -36,6 +37,15 @@ const status: GatewayStatus = {
   event_sequence: 0,
   event_earliest_sequence: 1,
   log_dropped_records: 0,
+  elevation_guidance: {
+    instance_id: "elevation-test-session",
+    model_id: "sy135",
+    valid: false,
+    calibrated: false,
+    elevation_m: null,
+    relative_elevation_m: null,
+    error: "Waiting for telemetry",
+  },
 };
 
 const signal = {
@@ -278,4 +288,9 @@ describe("CAN console", () => {
     await userEvent.click(exportButton);
     expect(await screen.findByText(/export_failed: profile unavailable/)).toBeInTheDocument();
   });
+});
+
+// Keep additive HTTP fields visible to the typed console fixture too.
+it("status fixture matches the shared gateway HTTP contract", () => {
+  expect(Object.keys(status).sort()).toEqual(webContract.status_keys);
 });

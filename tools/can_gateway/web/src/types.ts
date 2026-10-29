@@ -1,6 +1,16 @@
 export type GatewayMode = "standalone" | "godot-managed";
 export type CanChannel = "ch0" | "ch2" | "ch3";
 
+export interface ElevationGuidanceStatus {
+  instance_id: string;
+  model_id: string;
+  valid: boolean;
+  calibrated: boolean;
+  elevation_m: number | null;
+  relative_elevation_m: number | null;
+  error: string;
+}
+
 export interface GatewayStatus {
   revision: number;
   mode: GatewayMode;
@@ -30,6 +40,7 @@ export interface GatewayStatus {
   event_sequence: number;
   event_earliest_sequence: number;
   log_dropped_records: number;
+  elevation_guidance: ElevationGuidanceStatus | Record<string, never>;
 }
 
 export interface DbcNotice {

@@ -47,7 +47,8 @@ measurements are fabricated; those DBC entries remain available to the console.
 
 `--model sy155w` selects `builtin:qml-sy155w-ground-truth` and editable
 `config/calibration_sy155w.toml`. Its initial calibration copies SY135 and
-adds `imu_component.pitch_boom2` with the same initial offset as `pitch_boom`.
+adds `imu_component.pitch_arm2` with the same initial offset as `pitch_boom`.
+The loader also accepts the historical `pitch_boom2` spelling as an alias.
 This is a sender extension based on the requested SY135 convention; receiving
 software must recognize the extra IMU and two-boom chain. No receiver is modified.
 
@@ -101,23 +102,29 @@ headless（测试/CI）不自动 spawn，测试显式调 spawn_gateway()。
 `gateway`）同级的 `config/` 读取，不受启动工作目录影响。分发时默认包含：
 
 - `config/calibration_sy135.toml`：SY135 / SY135 NEO。
-- `config/calibration_sy155w.toml`：SY155W，额外包含 `imu_component.pitch_boom2`。
+- `config/calibration_sy155w.toml`：SY155W，额外包含 `imu_component.pitch_arm2`（兼容旧名 `pitch_boom2`）。
 - `config/calibration_sy80u.toml`：SY80U。
 
-各机型随包文件统一采用 `assets/calibration/calibration.toml` 的表结构和字段，
-各自保留标定数值与传感器设置；SY135 原缺少的附加字段采用基准默认值。
-`[meta]`、`[slew_sensor]`、`[swing_boom_sensor]`、`[sensor]` 仅随文件保留，
-Gateway 当前不使用它们切换传感器协议或判断标定状态。
+各机型随包文件采用新版 GuideSystem 标定格式，并保留各自已有标定值；
+`assets/calibration/calibration.toml` 是历史参考快照，不再作为当前字段集合的依据。
+`[machine].excavatorType` 分别为 SY135=1、SY80U=2、SY155W=3；存在时必须与
+选用 profile 匹配，旧文件缺少 `[machine]` 时继续由 profile 指定机型。
+新增 `length.m_lFQ2`、`imu_car.swing` 和 `imu_component.pitch_arm2`。
+旧 `pitch_boom2` 仍可读取；两个名称同时存在时必须相等。普通机型的第二段长度为 0。
+SY155W 尚无第二段实测长度，随包 `m_lFQ2 = 0` 明确作为迁移占位，不能表示无第二段；
+Gateway 从姿态计算角度，不使用该长度。将文件用于接收端几何计算前必须填写实测值。
+`imu_car.swing` 被解析并保存；当前接收端补偿公式尚未验证，SY80U 非零值会明确拒绝加载，零值保持既有角度输出。
+传感器标定状态为元数据，不影响姿态投影，传感器协议仍由机型决定。
 
 可直接替换对应机型文件，或修改内部参数，然后重启 Gateway 生效；运行中不监听
 文件变化，也无需更新 SHA-256。使用 GuideSystem `calibration.toml` 相同的
 `[angle]`、`[imu_car]`、`[imu_component]`、`[length]`、`[offset]` 表结构，角度为度，
 长度/偏移为米，支持 UTF-8（含 BOM），额外字段会忽略。请使用与接收端、机型匹配的
-标定值；缺文件、缺必需字段、非有限数值或非正长度会拒绝启动，不回退到内嵌默认值。
+标定值；缺文件、缺必需字段、非有限数值或非正主连杆长度或负的第二段长度会拒绝启动，不回退到内嵌默认值。
 
 `--qml-calibration PATH` 可显式覆盖默认标定路径。自定义 `--compat-profile PATH`
 中的 `calibration_file` 仍相对该 profile 所在目录解析。启动日志会显示实际读取路径。
-本次仅移除标定文件的哈希绑定，DBC 协议文件校验和分发来源清单不变。
+DBC 协议文件校验和分发来源清单不变。
 
 ## 用法
 
@@ -391,3 +398,7 @@ ExcavatorSim/
 目标 Linux 上解压 tar.gz 并运行 `./ExcavatorSim/ExcavatorSim.sh`，图形模式会自动
 启动 Gateway；无界面的 `--headless` 模式按测试约定不自动启动。请使用上述归档脚本
 保留执行权限，Windows 普通 ZIP 打包可能丢失执行位。TCP 模式不需要安装 can0 helper。
+
+## 模拟器高程引导
+
+Gateway 按当前机型标定计算齿尖中心高程，并提供状态查询和高度校准接口。无需开启 CAN 录制。模拟器设置开关、支持机型、零点生命周期与验证见 [高程引导](../../docs/elevation-guidance.md)。

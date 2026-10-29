@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -75,6 +76,23 @@ class Capture:
 
 
 class Sy80PoseTest(unittest.TestCase):
+    def test_swing_calibration_zero_offset_is_applied(self):
+        profile = load_qml_profile("builtin:qml-sy80u-ground-truth")
+        self.assertAlmostEqual(profile.calibration.swing_error_IMU_Car, 0.0)
+        measured = 18.0
+        projection = QmlCanMapper(profile).project(sample(side=measured))
+        self.assertAlmostEqual(projection.boom_swing_deg, measured, places=6)
+
+    def test_nonzero_swing_calibration_is_rejected_until_receiver_formula_exists(self):
+        source = Path(__file__).resolve().parents[1] / "config" / "calibration_sy80u.toml"
+        text = source.read_text(encoding="utf-8")
+        text = text.replace("swing = 0.0000", "swing = 7.25")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "calibration.toml"
+            path.write_text(text, encoding="utf-8")
+            with self.assertRaisesRegex(Exception, "receiver compensation"):
+                load_qml_profile("builtin:qml-sy80u-ground-truth", path)
+
     def test_model_catalogs_keep_operator_storage_separate(self):
         args = SimpleNamespace(
             imu_hz=50, rtk_hz=10, slew_hz=50, travel_hz=10, mode="godot-managed", dbc_dir=[]

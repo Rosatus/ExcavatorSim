@@ -3,11 +3,17 @@
 [meta]
 schema_version = 2
 
+[machine]
+excavatorType = 3
+
 [length]
 m_lMN = 0.4930
 m_lNQ = 0.2900
 m_lQK = 0.3750
 m_lMK = 0.4220
+# SY155W 第二段实测长度尚未提供；0 为迁移占位值，不代表该机无第二段。
+# Gateway 角度投影不使用此长度；供接收端几何计算使用前须填写实测值。
+m_lFQ2 = 0.0000
 m_lFQ = 2.4926
 m_lCF = 4.5736
 m_lQV = 1.2291
@@ -21,13 +27,16 @@ m_angKQV = 108.4000
 roll = 1.0475
 pitch = -0.5500
 yaw = -0.2699
+swing = 0.0000
 
 [imu_component]
 pitch_boom = 0.4713
-pitch_boom2 = 0.4713
+# Canonical GuideSystem name for the second-arm IMU mounting error.
+pitch_arm2 = 0.4713
 pitch_arm = -0.1928
 pitch_bucket = 4.9748
 
+# GO: GNSS 天线 → 回转中心；OC: 回转中心 → 动臂支点。
 [offset]
 OC_Tx = 0.1424
 OC_Ty = 0.2048

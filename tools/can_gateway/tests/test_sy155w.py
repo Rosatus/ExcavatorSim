@@ -85,14 +85,14 @@ class Sy155CanTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "calibration.toml"
             for value, message in ((None, "requires"), ("nan", "finite"), ("true", "numeric")):
-                replacement = "" if value is None else f"pitch_boom2 = {value}"
+                replacement = "" if value is None else f"pitch_arm2 = {value}"
                 path.write_text(
-                    original.replace("pitch_boom2 = 0.4713", replacement), encoding="utf-8-sig"
+                    original.replace("pitch_arm2 = 0.4713", replacement), encoding="utf-8-sig"
                 )
                 with self.assertRaisesRegex(QmlProfileError, message):
                     load_qml_profile("builtin:qml-sy155w-ground-truth", path)
             path.write_text(
-                original.replace("pitch_boom2 = 0.4713", "pitch_boom2 = 2.4713"),
+                original.replace("pitch_arm2 = 0.4713", "pitch_arm2 = 2.4713"),
                 encoding="utf-8-sig",
             )
             edited = load_qml_profile("builtin:qml-sy155w-ground-truth", path)
