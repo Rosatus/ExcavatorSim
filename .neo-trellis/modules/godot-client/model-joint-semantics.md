@@ -335,3 +335,5 @@ compatibility locomotion tests check +Z SY205 travel/support and unchanged -Z SY
 Wrong: unify profile signs, retain SY205 +X axes, then approve because profile
 tests pass. Correct: pair shared logical signs with SY205 -X asset adaptation,
 sync all hashes, and test the resulting physical frames and both motion consumers.
+
+Packaging provenance: after SY155W stick/four-bar mesh cleanup, the wheeled profile must reference the current GLB hash even when wheel geometry is unchanged. The stale hash was corrected after sy155w_wheeled_test.gd verified imported pivot/rest transforms, four-wheel contact, drive, steering and reset. Do not bypass source hash validation during export.

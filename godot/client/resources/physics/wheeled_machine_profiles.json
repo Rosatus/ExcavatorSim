@@ -2,9 +2,9 @@
   "schema_version": 1,
   "profiles": {
     "sy155w": {
-      "provenance": "Source build_sy155w.py wheel pivots/radius/axes validated against unchanged Godot GLB. Suspension, inertia, tire and drivetrain coefficients are provisional simulator tuning, not manufacturer measurements.",
+      "provenance": "Source build_sy155w.py wheel pivots/radius/axes validated against the current Godot GLB after stick four-bar boss removal; imported wheel rest transforms verified by sy155w_wheeled_test.gd. Suspension, inertia, tire and drivetrain coefficients are provisional simulator tuning, not manufacturer measurements.",
       "asset_path": "res://assets/visual/SY155W_excavator_godot.glb",
-      "asset_sha256": "de2d015f0d63cbfa9dd453cc30f7b57806f44a033ff1d9ea099198ef77fc4344",
+      "asset_sha256": "bee4936dbea50b28d8c8334abe3ced56f8e35e1c0301014c45e7978e8d26bc0f",
       "parameters": {
         "wheelbase_m": 2.6,
         "max_speed_mps": 4.5,
