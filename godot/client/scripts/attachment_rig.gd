@@ -97,6 +97,21 @@ func _physics_process(delta: float) -> void:
 		_rotate_deg = next_rotate
 		_apply_pose()
 	_contact_candidate_angles = Vector2(_tilt_deg, _rotate_deg)
+	var fence := get_tree().get_first_node_in_group("electronic_fence")
+	if fence != null and fence.enabled and fence.config.block and not _contact_candidate_angles.is_equal_approx(_contact_previous_angles):
+		var original := _contact_previous_angles
+		var desired := _contact_candidate_angles
+		# Accept independent safe tilt/rotation before checking the combined
+		# path; a blocked rotation must not latch a retreating tilt axis.
+		_contact_candidate_angles = Vector2(desired.x, original.y)
+		fence.constrain_local(Callable(self, "accept_solid_contact_fraction"))
+		_contact_previous_angles = Vector2(_tilt_deg, original.y)
+		_contact_candidate_angles = Vector2(_tilt_deg, desired.y)
+		fence.constrain_local(Callable(self, "accept_solid_contact_fraction"))
+		_contact_previous_angles = original
+		_contact_candidate_angles = Vector2(_tilt_deg, _rotate_deg)
+		fence.constrain_local(Callable(self, "accept_solid_contact_fraction"))
+		_contact_candidate_angles = Vector2(_tilt_deg, _rotate_deg)
 
 
 func accept_solid_contact_fraction(fraction: float) -> Variant:

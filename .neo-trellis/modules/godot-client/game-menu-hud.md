@@ -110,3 +110,9 @@ and suspends sampling; resume begins fresh. Headless overlay tests cover window
 expiry, focus exclusion, bounded storage, 720p/1080p bounds and capture ownership.
 Human review: toggle Advanced performance panel and inspect labels/graphs over
 actual gameplay at those resolutions; subjective readability remains unverified.
+
+## Elevation guidance HUD
+
+Observed: Settings adds an opt-in 高程引导 switch persisted in operator_ui.cfg. `elevation_guidance_hud.gd` polls gateway status asynchronously at 5 Hz, renders signed relative tooth height in metres, and requests 高度校准 with the current gateway/model instance ID. Calculation and reference height remain in gateway. Offline/stale/invalid readings clear the number; calibration is disabled. Menu and DTM/fence dashboards hide this driving HUD. Theme rebuild preserves the setting. No CAN recording is required. See `docs/elevation-guidance.md` and `tests/elevation_guidance_ui_test.gd`.
+
+Elevation HUD presentation uses a large signed metre readout, explicit calibration/data status, and a vertical ±1 m indicator against a dashed zero datum. Heights beyond that scale clamp only the marker and carry an overflow label; the numeric value remains exact to three decimals. Invalid/stale data clears both number and marker. Values rounding to zero display +0.000 consistently. Calibration remains gateway-owned. Visual acceptance remains pending human review.

@@ -9,6 +9,12 @@ const MenuControls := preload("res://scenes/operator_menu_controls.tscn")
 const UIStrings := preload("res://scripts/operator_ui_strings.gd")
 const SlopeSideView := preload("res://scripts/slope_side_view.gd")
 const DtmPanel := preload("res://scripts/dtm_dashboard.gd")
+const FenceDashboard := preload("res://scripts/electronic_fence_dashboard.gd")
+const ElevationHUD := preload("res://scripts/elevation_guidance_hud.gd")
+var _elevation_hud: ElevationHUD
+var _elevation_enabled := false
+var _fence_dashboard: PanelContainer
+var _fence_open := false
 const CONFIG_PATH := "user://operator_ui.cfg"
 # Standalone test runners can isolate preferences before this node enters the tree.
 var preferences_path := CONFIG_PATH
@@ -308,10 +314,18 @@ func _ready() -> void:
 	_load_race_mode()
 	_load_assist_options()
 	_load_menu_preferences()
+	_build_elevation_guidance()
 	_guide_panel.visible = false
 	_build_assist_menu()
 	_build_slope_side_view()
 	_build_dtm()
+	_fence_dashboard = FenceDashboard.new()
+	_fence_dashboard.hide()
+	add_child(_fence_dashboard)
+	_fence_dashboard.set_theme_variant(_ui_theme)
+	_fence_dashboard.close_requested.connect(func():
+		_fence_open = false
+		_sync_dtm_visibility())
 	call_deferred("_start_product_gameplay")
 	_refresh_prompt_copy()
 	_refresh()
@@ -559,6 +573,8 @@ func _sync_dtm_visibility() -> void:
 	if _dtm == null:
 		return
 	var assist_open := _chassis != null and _chassis.is_assist_menu_open()
+	if _fence_dashboard != null:
+		_fence_dashboard.visible = _fence_open and _panel_collapsed and not assist_open
 	_dtm.visible = _dtm_open and _panel_collapsed and not assist_open
 	_hud.visible = _panel_collapsed and not _dtm.visible
 	if _slope_side_view != null and _dtm.visible:
@@ -582,6 +598,25 @@ func _finish_dtm_import() -> void:
 
 
 ## Assist guidance view of machine links, terrain and the active target profile.
+func _build_elevation_guidance() -> void:
+	_elevation_hud = ElevationHUD.new()
+	add_child(_elevation_hud)
+	_elevation_hud.set_theme_variant(_ui_theme)
+	var config := ConfigFile.new()
+	config.load(preferences_path)
+	_elevation_enabled = bool(config.get_value(CONFIG_SECTION_UI, "elevation_guidance", false))
+	(_menu["elevation_toggle"] as CheckButton).set_pressed_no_signal(_elevation_enabled)
+	_elevation_hud.set_guidance_enabled(_elevation_enabled)
+
+
+func _on_elevation_guidance_toggled(enabled: bool) -> void:
+	_elevation_enabled = enabled
+	_save_menu_preference("elevation_guidance", enabled)
+	if _elevation_hud != null:
+		_elevation_hud.set_guidance_enabled(enabled)
+		_elevation_hud.visible = enabled and _panel_collapsed
+
+
 func _build_slope_side_view() -> void:
 	_slope_side_view = SlopeSideView.new()
 	_slope_side_view.name = "SlopeSideView"
@@ -596,6 +631,9 @@ func _build_slope_side_view() -> void:
 
 
 func _wire_built_menu() -> void:
+	var elevation_toggle := _menu["elevation_toggle"] as CheckButton
+	elevation_toggle.set_pressed_no_signal(_elevation_enabled)
+	elevation_toggle.toggled.connect(_on_elevation_guidance_toggled)
 	(_menu["resume"] as Button).pressed.connect(_on_panel_toggle_pressed)
 	var tabs := _menu["tabs"] as TabContainer
 	tabs.tab_changed.connect(_on_menu_tab_changed)
@@ -809,6 +847,10 @@ func _rebuild_menu_theme() -> void:
 	if _dtm != null:
 		_dtm.set_theme_variant(_ui_theme)
 		_build_dtm_menu_entry()
+	if _fence_dashboard != null:
+		_fence_dashboard.set_theme_variant(_ui_theme)
+	if _elevation_hud != null:
+		_elevation_hud.set_theme_variant(_ui_theme)
 	_guide_panel.visible = false
 	_layout_menu()
 	_set_panel_collapsed(_panel_collapsed)
@@ -860,6 +902,8 @@ func _start_product_gameplay() -> void:
 
 func _process(delta: float) -> void:
 	_sync_dtm_visibility()
+	if _elevation_hud != null:
+		_elevation_hud.visible = _elevation_enabled and _panel_collapsed and not _dtm_open and not _fence_open
 	if _panel_collapsed:
 		_refresh_slew_orientation()
 		return
@@ -890,6 +934,8 @@ func _refresh_slew_orientation() -> void:
 func get_control_for_test(id: String) -> Control:
 	# Stable semantic seam; the visual hierarchy may evolve independently.
 	return {
+		"elevation_toggle": _menu.get("elevation_toggle"),
+		"elevation_hud": _elevation_hud,
 		"dtm_toggle": _dtm_toggle,
 		"dtm_panel": _dtm,
 		"map_selector": _menu.get("map_selector"),
@@ -922,6 +968,15 @@ func get_control_for_test(id: String) -> Control:
 func _input(event: InputEvent) -> void:
 	if _dtm_file != null and _dtm_file.visible:
 		return # The paused FileDialog owns keyboard/controller input.
+	if _panel_collapsed and not _confirmation.visible and event is InputEventKey and event.keycode == KEY_SEMICOLON and event.pressed and not event.echo:
+		_fence_open = not _fence_open
+		if not _fence_open:
+			var focus := get_viewport().gui_get_focus_owner()
+			if focus != null and _fence_dashboard.is_ancestor_of(focus):
+				focus.release_focus()
+		_sync_dtm_visibility()
+		get_viewport().set_input_as_handled()
+		return
 	if _panel_collapsed and not _confirmation.visible and event is InputEventKey and event.keycode == KEY_P and event.pressed and not event.echo:
 		_toggle_dtm()
 		get_viewport().set_input_as_handled()

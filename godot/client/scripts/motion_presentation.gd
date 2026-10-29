@@ -205,6 +205,14 @@ func _integrate_local_axis(axis: Dictionary, input: float, delta: float) -> void
 	angle = clampf(angle, float(axis["min_rad"]), float(axis["max_rad"]))
 	if is_equal_approx(angle, float(axis["angle_rad"])):
 		return
+	var fence := get_tree().get_first_node_in_group("electronic_fence")
+	if fence != null and fence.enabled and fence.config.block:
+		var previous := float(axis["angle_rad"])
+		fence.constrain_local(func(fraction: float):
+			axis["angle_rad"] = lerpf(previous, angle, fraction)
+			_apply_local_axis(axis)
+			_hydraulics.update())
+		return
 	axis["angle_rad"] = angle
 	_apply_local_axis(axis)
 
@@ -260,6 +268,28 @@ func get_hydraulics_snapshot_for_test() -> Dictionary:
 
 func get_contract_error() -> String:
 	return _contract_error
+
+
+## Read-only visual pivot prediction, including offset/fold local joints.
+## Shared by fence queries; does not publish or apply a presentation pose.
+func project_fence_frames(frames: Dictionary) -> Dictionary:
+	if _rest_presentation_locals.is_empty() or _physics_rest_globals.is_empty():
+		return frames
+	var projected := {"base_link": frames.base_link * _rest_presentation_locals["base_link"]}
+	for name in ["upper_structure_link", "boom_link", "arm_link", "bucket_link"]:
+		var parent: String = _frame_parent_names[name]
+		var parent_pose: Transform3D = projected[parent]
+		for axis in _local_axis_defs:
+			if String(axis.parent_frame) == parent:
+				parent_pose = parent_pose * axis.rest_transform * Transform3D(Basis(axis.axis_vector, float(axis.angle_rad)), Vector3.ZERO)
+		var rest: Transform3D = _physics_rest_globals[parent].affine_inverse() * _physics_rest_globals[name]
+		var current: Transform3D = frames[parent].affine_inverse() * frames[name]
+		var direction := _axis_vector(String(_frame_runtime_axes[name]))
+		var angle := _twist_angle(rest.basis.inverse() * current.basis, direction)
+		var visual: Transform3D = _rest_locals[name]
+		visual.basis *= Basis(direction, angle)
+		projected[name] = parent_pose * visual
+	return projected
 
 
 func get_frame_node(frame_name: String) -> Node3D:

@@ -1071,6 +1071,9 @@ func _update_joint_actuators(delta: float) -> void:
 		if effective != _equipment_commands:
 			_articulation.set_commands(effective, _command_identity)
 	var proposal := _articulation.propose_step(delta, _body.global_transform, enabled)
+	var fence := get_tree().get_first_node_in_group("electronic_fence")
+	if fence != null and not proposal.is_empty():
+		proposal = fence.constrain_proposal(self, proposal, delta)
 	if proposal.is_empty():
 		_quality_flags.append("kinematic_articulation_unavailable")
 		return
@@ -1394,6 +1397,18 @@ func _reset_support_response(clear_request_identity := false) -> void:
 
 
 func _apply_track_forces() -> void:
+	var fence := get_tree().get_first_node_in_group("electronic_fence")
+	if fence != null and fence.enabled and fence.config.block:
+		var direction := _wheel_command.x if uses_wheels() else (_left_command + _right_command) * 0.5
+		var yaw := _wheel_command.z if uses_wheels() else (_left_command - _right_command) * 0.5
+		var scale: float = fence.travel_scale(self, direction, yaw)
+		_left_command *= scale
+		_right_command *= scale
+		_wheel_command.x *= scale
+		_wheel_command.y = maxf(_wheel_command.y, 1.0 - scale)
+		# Cap closing planar velocity, including sideways momentum in a turn.
+		# Preserve retreat, tangential motion, gravity and passive pitch/roll.
+		fence.limit_chassis_velocity(self)
 	if uses_wheels():
 		_apply_wheel_forces()
 		return

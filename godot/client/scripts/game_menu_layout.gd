@@ -224,6 +224,11 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	move(old.get_node("Tools/BucketPassthrough"), settings)
 	move(old.get_node("CameraRow"), settings)
 	move(old.get_node("Tools/MuteAudio"), settings)
+	var elevation_toggle := CheckButton.new()
+	elevation_toggle.name = "ElevationGuidanceToggle"
+	elevation_toggle.text = "高程引导"
+	elevation_toggle.tooltip_text = "右侧显示齿尖相对高程；点击高度校准，将当前齿尖高程设为基准。"
+	settings.add_child(elevation_toggle)
 	var reset_note := Label.new()
 	reset_note.text = "重新开始将清空地形改动和斗内土量。"
 	reset_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -290,7 +295,7 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	if not nav.is_empty():
 		nav[0].set_pressed_no_signal(true)
 	old.get_parent().queue_free()
-	return {"root": root, "panel": panel, "resume": resume, "tabs": tabs, "hardware": hardware, "atmosphere": atmosphere, "coupler_selector": coupler_selector, "attachment_selector": attachment_selector, "map_selector": map_selector, "theme_selector": theme_selector, "window_mode_selector": window_mode_selector, "fps_limit_selector": fps_limit_selector, "nav": nav, "page_title": page_title, "backdrop": backdrop, "boot": {"rail": boot_rail, "right": boot_right, "fade": boot_fade}, "variant": variant}
+	return {"root": root, "panel": panel, "resume": resume, "tabs": tabs, "hardware": hardware, "atmosphere": atmosphere, "coupler_selector": coupler_selector, "attachment_selector": attachment_selector, "map_selector": map_selector, "theme_selector": theme_selector, "elevation_toggle": elevation_toggle, "window_mode_selector": window_mode_selector, "fps_limit_selector": fps_limit_selector, "nav": nav, "page_title": page_title, "backdrop": backdrop, "boot": {"rail": boot_rail, "right": boot_right, "fade": boot_fade}, "variant": variant}
 
 static func section_heading(text: String, variant: String) -> Control:
 	var label := Label.new()
