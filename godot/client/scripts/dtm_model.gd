@@ -60,6 +60,8 @@ func is_empty() -> bool:
 	return actuals.is_empty()
 
 func cell_center(index: int) -> Vector2:
+	# Row-major indexing intentionally discards the column remainder.
+	@warning_ignore("integer_division")
 	return grid_origin + Vector2((index % grid_size.x + 0.5) * cell_size.x, (index / grid_size.x + 0.5) * cell_size.y)
 
 func update() -> void:

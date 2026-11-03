@@ -153,8 +153,8 @@ func project_work_context(ctx: EquipmentKinematicsContext, frames: Dictionary) -
 		return ctx
 	var projected := {"base_link": frames.base_link * _rest_presentation_locals["base_link"]}
 	var local_states := {}
-	for name in ["upper_structure_link", "boom_link", "arm_link", "bucket_link"]:
-		var parent: String = _frame_parent_names[name]
+	for frame_name in ["upper_structure_link", "boom_link", "arm_link", "bucket_link"]:
+		var parent: String = _frame_parent_names[frame_name]
 		var parent_pose: Transform3D = projected[parent]
 		for axis in _local_axis_defs:
 			if String(axis.parent_frame) != parent:
@@ -163,13 +163,13 @@ func project_work_context(ctx: EquipmentKinematicsContext, frames: Dictionary) -
 			local_states[String(axis.axis_id)] = {"angle": float(axis.angle_rad),
 				"min": float(axis.min_rad), "max": float(axis.max_rad), "rate": float(axis.rate_rad)}
 			parent_pose = anchor * Transform3D(Basis(axis.axis_vector, float(axis.angle_rad)), Vector3.ZERO)
-		var rest: Transform3D = _physics_rest_globals[parent].affine_inverse() * _physics_rest_globals[name]
-		var current: Transform3D = frames[parent].affine_inverse() * frames[name]
-		var direction := _axis_vector(String(_frame_runtime_axes[name]))
+		var rest: Transform3D = _physics_rest_globals[parent].affine_inverse() * _physics_rest_globals[frame_name]
+		var current: Transform3D = frames[parent].affine_inverse() * frames[frame_name]
+		var direction := _axis_vector(String(_frame_runtime_axes[frame_name]))
 		var angle := _twist_angle(rest.basis.inverse() * current.basis, direction)
-		var visual: Transform3D = _rest_locals[name]
+		var visual: Transform3D = _rest_locals[frame_name]
 		visual.basis *= Basis(direction, angle)
-		projected[name] = parent_pose * visual
+		projected[frame_name] = parent_pose * visual
 	var joints := {"swing_joint": "upper_structure_link", "boom_joint": "boom_link", "arm_joint": "arm_link", "bucket_joint": "bucket_link"}
 	for joint in joints:
 		var correction: Transform3D = projected[joints[joint]] * frames[joints[joint]].affine_inverse()
@@ -276,19 +276,19 @@ func project_fence_frames(frames: Dictionary) -> Dictionary:
 	if _rest_presentation_locals.is_empty() or _physics_rest_globals.is_empty():
 		return frames
 	var projected := {"base_link": frames.base_link * _rest_presentation_locals["base_link"]}
-	for name in ["upper_structure_link", "boom_link", "arm_link", "bucket_link"]:
-		var parent: String = _frame_parent_names[name]
+	for frame_name in ["upper_structure_link", "boom_link", "arm_link", "bucket_link"]:
+		var parent: String = _frame_parent_names[frame_name]
 		var parent_pose: Transform3D = projected[parent]
 		for axis in _local_axis_defs:
 			if String(axis.parent_frame) == parent:
 				parent_pose = parent_pose * axis.rest_transform * Transform3D(Basis(axis.axis_vector, float(axis.angle_rad)), Vector3.ZERO)
-		var rest: Transform3D = _physics_rest_globals[parent].affine_inverse() * _physics_rest_globals[name]
-		var current: Transform3D = frames[parent].affine_inverse() * frames[name]
-		var direction := _axis_vector(String(_frame_runtime_axes[name]))
+		var rest: Transform3D = _physics_rest_globals[parent].affine_inverse() * _physics_rest_globals[frame_name]
+		var current: Transform3D = frames[parent].affine_inverse() * frames[frame_name]
+		var direction := _axis_vector(String(_frame_runtime_axes[frame_name]))
 		var angle := _twist_angle(rest.basis.inverse() * current.basis, direction)
-		var visual: Transform3D = _rest_locals[name]
+		var visual: Transform3D = _rest_locals[frame_name]
 		visual.basis *= Basis(direction, angle)
-		projected[name] = parent_pose * visual
+		projected[frame_name] = parent_pose * visual
 	return projected
 
 
@@ -345,7 +345,9 @@ func get_active_attachment_id() -> String:
 ## poses never become a second physical chassis or articulation writer.
 func get_solid_tool_mount_transform() -> Variant:
 	if _attachment_id.is_empty():
-		return Transform3D.IDENTITY if native_tool_available() else null
+		if native_tool_available():
+			return Transform3D.IDENTITY
+		return null
 	if _attachment_contract.is_empty() or not is_instance_valid(_attachment_tool_node):
 		return null
 	var frame := get_frame_node("bucket_link")
@@ -354,7 +356,9 @@ func get_solid_tool_mount_transform() -> Variant:
 	while current != null and current != frame:
 		local = current.transform * local
 		current = current.get_parent() as Node3D
-	return local if current == frame else null
+	if current == frame:
+		return local
+	return null
 
 
 func set_attachment_context(tool_node: Node3D, contract: Dictionary, attachment_id: String) -> bool:
@@ -1557,9 +1561,9 @@ func _single_axis_angle(rotation_basis: Basis, axis_name: String) -> float:
 
 
 func _twist_angle(rotation_basis: Basis, axis: Vector3) -> float:
-	var rotation := Quaternion(rotation_basis.orthonormalized()).normalized()
-	var projected := Vector3(rotation.x, rotation.y, rotation.z).dot(axis.normalized())
-	return wrapf(2.0 * atan2(projected, rotation.w), -PI, PI)
+	var twist_quaternion := Quaternion(rotation_basis.orthonormalized()).normalized()
+	var projected := Vector3(twist_quaternion.x, twist_quaternion.y, twist_quaternion.z).dot(axis.normalized())
+	return wrapf(2.0 * atan2(projected, twist_quaternion.w), -PI, PI)
 
 
 func _basis_max_abs_difference(first: Basis, second: Basis) -> float:

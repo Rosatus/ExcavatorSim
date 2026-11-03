@@ -342,11 +342,11 @@ func _build_cue_streams() -> void:
 	}
 
 
-func _make_cue(duration: float, frequency: float, noise_mix: float, seed: int) -> AudioStreamWAV:
+func _make_cue(duration: float, frequency: float, noise_mix: float, noise_seed: int) -> AudioStreamWAV:
 	var sample_count := maxi(1, roundi(duration * MIX_RATE))
 	var data := PackedByteArray()
 	data.resize(sample_count * 2)
-	var local_state := seed
+	var local_state := noise_seed
 	for index in sample_count:
 		local_state = int((local_state * 1103515245 + 12345) & 0x7fffffff)
 		var noise := (float(local_state & 0xffff) / 32767.5) - 1.0

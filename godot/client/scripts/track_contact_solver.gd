@@ -105,11 +105,11 @@ func step(body: RigidBody3D, commands: Vector2, delta: float, terrain_mask: int,
 			var damper := float(_tracks["support_damping_n_s_per_m"]) * _force_scale
 			# No filtered spring-force memory: it keeps pushing after a crest and
 			# adds a phase lag to the damper. Finite travel cannot pull the ground.
-			var load := clampf(spring * compression - damper * normal_speed, 0.0, float(_tracks["max_support_force_n"]) * _force_scale)
+			var support_load := clampf(spring * compression - damper * normal_speed, 0.0, float(_tracks["max_support_force_n"]) * _force_scale)
 			var tangent := forward.slide(normal).normalized()
 			var lateral := tangent.cross(normal).normalized()
-			var speed := velocity.dot(tangent)
-			samples.append({"point":point,"normal":normal,"velocity":velocity,"forward":tangent,"lateral":lateral,"speed":speed,"load":load,"traction_load":load,"hull_load":0.0,"source":hit["support_source"],"collider":hit["collider"],"compression":compression,"station":index})
+			var sample_speed := velocity.dot(tangent)
+			samples.append({"point":point,"normal":normal,"velocity":velocity,"forward":tangent,"lateral":lateral,"speed":sample_speed,"load":support_load,"traction_load":support_load,"hull_load":0.0,"source":hit["support_source"],"collider":hit["collider"],"compression":compression,"station":index})
 		# The collision solver may carry most of the weight at a pit lip or when
 		# a station bottoms out. That load provides grip but must NOT be added
 		# again as a spring force. Attribute each physical contact once.
@@ -172,7 +172,7 @@ func step(body: RigidBody3D, commands: Vector2, delta: float, terrain_mask: int,
 		var saturated := false
 		var slip := 0.0
 		for sample in samples:
-			var load := float(sample["load"])
+			var support_load := float(sample["load"])
 			var normal: Vector3 = sample["normal"]
 			var point: Vector3 = sample["point"]
 			var tangent: Vector3 = sample["forward"]
@@ -195,7 +195,7 @@ func step(body: RigidBody3D, commands: Vector2, delta: float, terrain_mask: int,
 			if force.length() > cap:
 				force = force.limit_length(cap)
 				saturated = true
-			body.apply_force(normal * load, point - body.global_position)
+			body.apply_force(normal * support_load, point - body.global_position)
 			# Gameplay traction acts at COM height, avoiding artificial high-COM
 			# pitching. Keep the full fore/aft lever for distributed yaw damping.
 			var lever := (point - body.global_transform * body.center_of_mass).slide(up)
@@ -205,8 +205,8 @@ func step(body: RigidBody3D, commands: Vector2, delta: float, terrain_mask: int,
 			slip += clampf((target-float(sample["speed"]))/maxf(absf(target),0.25),-4.0,4.0)
 			var source := String(sample["source"])
 			output["sources"][source] = int(output["sources"].get(source,0)) + 1
-			output["contacts"].append({"body":"chassis","other":String((sample["collider"] as Node).name),"point":point,"normal":normal,"impulse_n_s":load*delta,"penetration_m":0.0,"track_side":side_name,"support_source":source})
-			output["probes"].append({"side":side_name,"station":sample["station"],"point":point,"normal":normal,"compression_m":sample["compression"],"load_n":load,"hull_load_n":sample["hull_load"],"traction_load_n":sample["traction_load"],"source":source})
+			output["contacts"].append({"body":"chassis","other":String((sample["collider"] as Node).name),"point":point,"normal":normal,"impulse_n_s":support_load*delta,"penetration_m":0.0,"track_side":side_name,"support_source":source})
+			output["probes"].append({"side":side_name,"station":sample["station"],"point":point,"normal":normal,"compression_m":sample["compression"],"load_n":support_load,"hull_load_n":sample["hull_load"],"traction_load_n":sample["traction_load"],"source":source})
 		output[side_name] = {"contact_count":samples.size(),"speed_m_s":speed,"slip_ratio":slip/float(samples.size()) if not samples.is_empty() else 0.0,"support_load_n":load_sum,"effort_n":_effort[side],"saturated":saturated,"recovery_active":recovery_active,"traction_floor_n":minimum_side_force}
 	return output
 
@@ -266,16 +266,16 @@ func _loaded_hull_contacts(body: RigidBody3D, delta: float, accept_hit: Callable
 		var normal := state.get_contact_local_normal(index).normalized()
 		if normal.dot(Vector3.UP) < MIN_SUPPORT_UP_DOT or normal.dot(body.global_basis.y) < MIN_SUPPORT_UP_DOT:
 			continue
-		var load := minf(absf(state.get_contact_impulse(index).dot(normal)) / maxf(delta, 0.001), budget)
-		if load <= 0.01:
+		var contact_load := minf(absf(state.get_contact_impulse(index).dot(normal)) / maxf(delta, 0.001), budget)
+		if contact_load <= 0.01:
 			continue
 		var point := state.get_contact_collider_position(index)
 		var hit: Dictionary = accept_hit.call({"position":point,"normal":normal,"rid":state.get_contact_collider(index),"collider":state.get_contact_collider_object(index)})
 		if hit.is_empty():
 			continue
-		budget -= load
+		budget -= contact_load
 		hit["point"] = point
-		hit["load"] = load
+		hit["load"] = contact_load
 		hit["side"] = 0 if float(shape_node.get_meta("track_side_sign")) == forward_sign else 1
 		result.append(hit)
 		if budget <= 0.0:

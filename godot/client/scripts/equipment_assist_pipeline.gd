@@ -252,8 +252,8 @@ func build_context(
 			var shape := (region as Dictionary).get("shape", {}) as Dictionary
 			if String(region.get("kind", "")) != "teeth" or String(shape.get("kind", "")) != "segment":
 				continue
-			var outward := _vector3(region.get("outward_normal_godot", [0.0, 0.0, -1.0])).normalized()
-			ref_local = _vector3(region.get("center_godot", [0.0, 0.0, 0.0])) + outward * float(shape.get("radius_m", 0.0))
+			var region_outward := _vector3(region.get("outward_normal_godot", [0.0, 0.0, -1.0])).normalized()
+			ref_local = _vector3(region.get("center_godot", [0.0, 0.0, 0.0])) + region_outward * float(shape.get("radius_m", 0.0))
 			half_edge = _vector3(shape.get("axis_godot", [1.0, 0.0, 0.0])).normalized() * float(shape.get("half_length_m", 0.0))
 			break
 	ctx.bucket_edge_half_world = ctx.bucket_link.basis * half_edge

@@ -248,19 +248,19 @@ func _encode_control(base_id: int, overlay_id: int, blend: float) -> int:
 	return ((base_id & 0x1f) << 27) | ((overlay_id & 0x1f) << 22) | (blend_byte << 14)
 
 
-func _texture_noise(x: int, y: int, seed: int) -> float:
-	var value := x * 374761393 + y * 668265263 + seed * 69069
+func _texture_noise(x: int, y: int, noise_seed: int) -> float:
+	var value := x * 374761393 + y * 668265263 + noise_seed * 69069
 	value = (value ^ (value >> 13)) * 1274126177
 	value = value ^ (value >> 16)
 	return float(value & 0xffff) / 65535.0
 
 
-func _dressing_entries(layout: Array, maps: Dictionary, seed: int, scale_range: Vector2) -> Array[Dictionary]:
+func _dressing_entries(layout: Array, maps: Dictionary, noise_seed: int, scale_range: Vector2) -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
 	for index in layout.size():
 		var xz: Vector2 = layout[index]
-		var scale_noise := _texture_noise(index, seed, seed + 31)
-		var yaw_noise := _texture_noise(index, seed + 1, seed + 47)
+		var scale_noise := _texture_noise(index, noise_seed, noise_seed + 31)
+		var yaw_noise := _texture_noise(index, noise_seed + 1, noise_seed + 47)
 		entries.append({
 			"position": Vector3(xz.x, _sample_map_height(maps, xz), xz.y),
 			"yaw": yaw_noise * TAU,

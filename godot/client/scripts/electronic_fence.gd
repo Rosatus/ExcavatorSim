@@ -235,12 +235,12 @@ func constrain_proposal(runtime: Node, proposal: Dictionary, delta: float) -> Di
 		candidate[joint] = target[joint]
 		var end: Dictionary = articulation.frames_for_positions(body, candidate)
 		var clearance := _frames_clearance(end, previous, geometry, d)
-		var scale := 1.0
+		var braking_scale := 1.0
 		for i in 3:
 			if clearance[i] < baseline[i] - Geometry.EPS and baseline[i] > 0:
 				# Approach braking is independent of warning preference.
-				scale = minf(scale, clampf(baseline[i] / 0.20, 0.0, 1.0))
-		candidate[joint] = float(accepted[joint]) + difference * scale
+				braking_scale = minf(braking_scale, clampf(baseline[i] / 0.20, 0.0, 1.0))
+		candidate[joint] = float(accepted[joint]) + difference * braking_scale
 		var steps := maxi(1, int(ceil(absf(difference) / deg_to_rad(0.25))))
 		var safe := 0.0
 		for step in range(1, steps + 1):
@@ -293,7 +293,7 @@ func constrain_proposal(runtime: Node, proposal: Dictionary, delta: float) -> Di
 			result.targets[joint] = accepted[joint]
 	return result
 
-func _frames_clearance(frames: Dictionary, previous: Dictionary, geometry: Array, d: Transform3D) -> Vector3:
+func _frames_clearance(frames: Dictionary, _previous: Dictionary, geometry: Array, _d: Transform3D) -> Vector3:
 	var points := PackedVector3Array()
 	var projected: Dictionary = presentation.project_fence_frames(frames)
 	for box in geometry:

@@ -163,6 +163,8 @@ static func dirty_rect(rows_data: Array, column_count: int) -> Rect2i:
 		var index := int((value as Dictionary).get("index", -1))
 		if index < 0:
 			return Rect2i()
+		# Whole-cell/sample indices intentionally discard the remainder.
+		@warning_ignore("integer_division")
 		var cell := Vector2i(index % column_count, index / column_count)
 		minimum = minimum.min(cell)
 		maximum = maximum.max(cell)

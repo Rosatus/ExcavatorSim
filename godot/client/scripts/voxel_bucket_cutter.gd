@@ -422,10 +422,10 @@ func _build_sy135_native_paths(tool_snapshot: Dictionary, finishing_lift: bool =
 		))
 		if not deposited_only:
 			result.append_array(_overburden_cleanup_paths(inner, finishing_lift))
-	var floor := _find_region(tool_snapshot, "floor_wear_plate")
-	if not floor.is_empty():
+	var floor_region := _find_region(tool_snapshot, "floor_wear_plate")
+	if not floor_region.is_empty():
 		result.append_array(_box_surface_paths(
-			floor,
+			floor_region,
 			OCCUPANCY_WIDTH_FRACTIONS,
 			[0.0],
 			"bucket_floor",
@@ -443,14 +443,14 @@ func _lip_bridge_points(tool_snapshot: Dictionary, alpha: float) -> Array[Vector
 	# Cover the working lip between those two edges, not an enlarged cavity.
 	var result: Array[Vector3] = []
 	var edge := _find_region(tool_snapshot, "teeth_main_edge")
-	var floor := _find_region(tool_snapshot, "floor_wear_plate")
-	var half := _box_half_dimensions(floor)
+	var floor_region := _find_region(tool_snapshot, "floor_wear_plate")
+	var half := _box_half_dimensions(floor_region)
 	var previous := _typed_points(edge.get("previous_points", []))
 	var current := _typed_points(edge.get("current_points", []))
 	if half == Vector3.ZERO or previous.size() != 3 or current.size() != 3:
 		return result
-	var floor_previous := floor.get("previous_transform", Transform3D.IDENTITY) as Transform3D
-	var floor_current := floor.get("current_transform", Transform3D.IDENTITY) as Transform3D
+	var floor_previous := floor_region.get("previous_transform", Transform3D.IDENTITY) as Transform3D
+	var floor_current := floor_region.get("current_transform", Transform3D.IDENTITY) as Transform3D
 	var transform := floor_previous.interpolate_with(floor_current, alpha)
 	var tooth_left := previous[0].lerp(current[0], alpha)
 	var tooth_right := previous[2].lerp(current[2], alpha)
@@ -492,6 +492,8 @@ func _lip_bridge_paths(tool_snapshot: Dictionary, finishing_lift: bool) -> Array
 			if deposited_only or point.y >= cutoff:
 				continue
 			var upper := Vector3(point.x, layout.INITIAL_SURFACE_Y + voxel_scale_m * 0.5, point.z)
+			# Count complete endpoint pairs before alternating path direction.
+			@warning_ignore("integer_division")
 			var reverse := (roof.size() / 2) % 2 == 1
 			_append_distinct_path_point(roof, upper if reverse else point)
 			_append_distinct_path_point(roof, point if reverse else upper)
@@ -514,6 +516,8 @@ func _region_swept_path(region: Dictionary, role: String) -> Dictionary:
 	if swept.size() < 2 or swept.size() % points_per_sample != 0:
 		return {}
 	var points := PackedVector3Array()
+	# Whole-cell/sample indices intentionally discard the remainder.
+	@warning_ignore("integer_division")
 	var sample_count := int(swept.size() / points_per_sample)
 	for sample_index in sample_count:
 		for point_offset in points_per_sample:
@@ -630,6 +634,8 @@ func _overburden_cleanup_paths(inner_region: Dictionary, finishing_lift: bool = 
 			var upper := Vector3(lower.x, cleanup_top_y, lower.z)
 			# Alternate vertical direction so connections remain inside the
 			# sampled lower-envelope/roof region. Do not emit degenerate pairs.
+			# Count complete endpoint pairs before alternating path direction.
+			@warning_ignore("integer_division")
 			var reverse := (points.size() / 2) % 2 == 1
 			points.append(layout.world_to_voxel(upper if reverse else lower, voxel_scale_m))
 			points.append(layout.world_to_voxel(lower if reverse else upper, voxel_scale_m))

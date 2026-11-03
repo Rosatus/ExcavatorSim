@@ -37,7 +37,7 @@ static func parse(text: String) -> Dictionary:
 		return {"error": "无法解析 XML"}
 	var result: Array = []
 	var stack: Array[String] = []
-	var current: LandXmlSurface
+	var current: LandXmlSurface = null
 	var ids: Dictionary = {}
 	var pending: Array = []
 	var capture := ""

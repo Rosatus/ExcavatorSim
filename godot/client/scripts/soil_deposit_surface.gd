@@ -42,6 +42,8 @@ static func plan(
 	while remaining > 0.000000001 and steps < MAX_ROUTE_STEPS:
 		steps += 1
 		var x := cursor % side
+		# Whole-cell/sample indices intentionally discard the remainder.
+		@warning_ignore("integer_division")
 		var z := cursor / side
 		# We need the missing neighbours before deciding whether this parcel
 		# can stop. The caller grows the domain and reruns this disposable plan.

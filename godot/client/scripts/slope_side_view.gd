@@ -95,12 +95,12 @@ func _draw() -> void:
 	var link_pts := PackedVector2Array()
 	var names := ["swing_joint", "boom_joint", "arm_joint", "bucket_joint"]
 	var pivots := {}
-	for name in names:
-		var pivot: Vector3 = joints.get(name, Vector3.ZERO)
-		pivots[name] = project_to_plane(origin_xz, axis, pivot)
+	for joint_name in names:
+		var pivot: Vector3 = joints.get(joint_name, Vector3.ZERO)
+		pivots[joint_name] = project_to_plane(origin_xz, axis, pivot)
 	var tooth_pt := project_to_plane(origin_xz, axis, tooth)
-	for name in names:
-		link_pts.append(pivots[name])
+	for joint_name in names:
+		link_pts.append(pivots[joint_name])
 	link_pts.append(tooth_pt)
 	# Fixed world reference cancels the tooth-relative snapshot origin.
 	# Joint motion and terrain changes must never pan or zoom the viewport.
@@ -111,11 +111,11 @@ func _draw() -> void:
 	var span := (hi - lo).max(Vector2(1.0, 1.0))
 	# Leave a dedicated header strip; tall work equipment never crosses text.
 	var draw_area := size - Vector2(MARGIN * 2.0, MARGIN + 36.0)
-	var scale := minf(draw_area.x / span.x, draw_area.y / span.y)
+	var plot_scale := minf(draw_area.x / span.x, draw_area.y / span.y)
 	var to_px := func(p: Vector2) -> Vector2:
 		return Vector2(
-			MARGIN + (p.x - lo.x) * scale + (draw_area.x - span.x * scale) * 0.5,
-			size.y - MARGIN - (p.y - lo.y) * scale - (draw_area.y - span.y * scale) * 0.5
+			MARGIN + (p.x - lo.x) * plot_scale + (draw_area.x - span.x * plot_scale) * 0.5,
+			size.y - MARGIN - (p.y - lo.y) * plot_scale - (draw_area.y - span.y * plot_scale) * 0.5
 		)
 	var console := GameSkin.is_console_variant(_variant)
 	var accent := GameSkin.accent_for(_variant)
@@ -202,7 +202,7 @@ func _draw() -> void:
 			arc_pts.append(knee_px + Vector2(cos(a), sin(a)) * 22.0)
 		draw_polyline(arc_pts, TARGET_COLOR, 1.5)
 	draw_circle(knee_px, 3.0, TOOTH_COLOR)
-	_draw_machine(to_px, machine_symbol_pivot(sp, terrain), link_pts, scale)
+	_draw_machine(to_px, machine_symbol_pivot(sp, terrain), link_pts, plot_scale)
 	var tooth_px: Vector2 = to_px.call(tooth_pt)
 	# Tooth offset from the target surface, the number the operator steers by
 	# — a dimension stub from the tooth down to the design line; the value

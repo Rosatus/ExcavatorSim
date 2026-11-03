@@ -357,7 +357,11 @@ func set_hud_mode(enabled: bool) -> void:
 	_outer.add_theme_constant_override("separation", 5 if enabled else 8)
 	_charts.add_theme_constant_override("separation", 5 if enabled else 8)
 	for i in views.size():
-		var destination: Node = _charts if enabled else _chart_rows[i / 2]
+		var destination: Node = _charts
+		if not enabled:
+			# Each chart row contains two views.
+			@warning_ignore("integer_division")
+			destination = _chart_rows[i / 2]
 		if views[i].get_parent() != destination:
 			views[i].reparent(destination, false)
 		views[i].set_compact(enabled)
@@ -555,13 +559,13 @@ func _refresh_metrics() -> void:
 	_hud_values[3].text = clearance
 	_hud_values[3].add_theme_color_override("font_color", clearance_color)
 	var stats := model.statistics
-	var ready := int(stats.get("valid", 0)) > 0
-	_hud_values[0].text = "%.1f m³" % stats.cut_m3 if ready else "—"
-	_hud_values[1].text = "%.1f m³" % stats.fill_m3 if ready else "—"
-	_hud_values[2].text = "%.0f%%" % (stats.on_grade * 100) if ready else "—"
-	_hud_values[0].add_theme_color_override("font_color", Model.CUT_TEXT if ready and stats.cut_m3 > 0.05 else Color("e2edf5"))
-	_hud_values[1].add_theme_color_override("font_color", Model.FILL_TEXT if ready and stats.fill_m3 > 0.05 else Color("e2edf5"))
-	_hud_values[2].add_theme_color_override("font_color", View.GRADE if ready and stats.on_grade >= 0.95 else Color("e2edf5"))
+	var samples_ready := int(stats.get("valid", 0)) > 0
+	_hud_values[0].text = "%.1f m³" % stats.cut_m3 if samples_ready else "—"
+	_hud_values[1].text = "%.1f m³" % stats.fill_m3 if samples_ready else "—"
+	_hud_values[2].text = "%.0f%%" % (stats.on_grade * 100) if samples_ready else "—"
+	_hud_values[0].add_theme_color_override("font_color", Model.CUT_TEXT if samples_ready and stats.cut_m3 > 0.05 else Color("e2edf5"))
+	_hud_values[1].add_theme_color_override("font_color", Model.FILL_TEXT if samples_ready and stats.fill_m3 > 0.05 else Color("e2edf5"))
+	_hud_values[2].add_theme_color_override("font_color", View.GRADE if samples_ready and stats.on_grade >= 0.95 else Color("e2edf5"))
 	_summary.text = "铲齿 %s   |   挖 %s   填 %s   达标 %s" % [clearance, _hud_values[0].text, _hud_values[1].text, _hud_values[2].text]
 	var age := (Time.get_ticks_msec() - model.sampled_at_ms) / 1000.0 if model.sampled_at_ms > 0 else 0.0
 	var coverage := float(stats.get("coverage", 0)) * 100

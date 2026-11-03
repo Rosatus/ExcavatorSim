@@ -180,7 +180,7 @@ func _apply_quality_visibility() -> void:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if profile in ["test", "low"] or is_track_mark else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
-func _on_world_reset(_world_generation: int) -> void:
+func _on_world_reset(_reset_generation: int) -> void:
 	_rebuild_from_world()
 
 
@@ -194,8 +194,8 @@ func _compute_layout_identity(layout: Dictionary, snapshot: Dictionary) -> Strin
 	var values := PackedStringArray([str(snapshot.get("seed", 0))])
 	for key in ["barriers", "stakes", "route_markers", "track_marks", "pipes", "aggregate", "signs"]:
 		for entry in layout.get(key, []):
-			var position := (entry as Dictionary)["position"] as Vector3
-			values.append("%s:%.3f:%.3f:%.3f" % [key, position.x, position.y, position.z])
+			var entry_position := (entry as Dictionary)["position"] as Vector3
+			values.append("%s:%.3f:%.3f:%.3f" % [key, entry_position.x, entry_position.y, entry_position.z])
 	return "|".join(values).sha256_text()
 
 

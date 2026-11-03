@@ -354,17 +354,17 @@ func _activate_full_tool_displacement(
 			best = {"candidate": candidate, "region": region, "action": action}
 	if best.is_empty():
 		return
-	var candidate := best["candidate"] as Dictionary
-	var region := best["region"] as Dictionary
-	var action := String(best["action"])
-	var residual_key := "%s:%s" % [String(candidate.get("region_id", "")), action]
+	var selected_candidate := best["candidate"] as Dictionary
+	var selected_region := best["region"] as Dictionary
+	var selected_action := String(best["action"])
+	var residual_key := "%s:%s" % [String(selected_candidate.get("region_id", "")), selected_action]
 	var requested_with_residual := best_requested + float(_residuals.get(residual_key, 0.0))
 	if requested_with_residual <= EPSILON_M3:
 		_residuals[residual_key] = requested_with_residual
 		return
-	var origin := candidate.get("point_world", region.get("current_center_world", Vector3.ZERO)) as Vector3
-	var velocity := (region.get("motion_world", Vector3.ZERO) as Vector3) / maxf(delta, 0.0001)
-	var input_id := "%d:%d:%s:%s" % [generation, tick, String(candidate.get("region_id", "")), action]
+	var origin := selected_candidate.get("point_world", selected_region.get("current_center_world", Vector3.ZERO)) as Vector3
+	var velocity := (selected_region.get("motion_world", Vector3.ZERO) as Vector3) / maxf(delta, 0.0001)
+	var input_id := "%d:%d:%s:%s" % [generation, tick, String(selected_candidate.get("region_id", "")), selected_action]
 	var injection := patch.inject_tool_volume({
 		"center": Vector2(origin.x, origin.z),
 		"tooth_world": origin,
@@ -372,8 +372,8 @@ func _activate_full_tool_displacement(
 		"volume_m3": requested_with_residual,
 	}, input_id)
 	if not bool(injection.get("accepted", false)):
-		_record_transaction(tick, action, "persistent_stable", "active", requested_with_residual, 0.0, origin, velocity, {
-			"region_id": String(candidate.get("region_id", "")),
+		_record_transaction(tick, selected_action, "persistent_stable", "active", requested_with_residual, 0.0, origin, velocity, {
+			"region_id": String(selected_candidate.get("region_id", "")),
 			"reason": String(injection.get("reason", "patch_rejected")),
 		})
 
@@ -391,17 +391,17 @@ func _activate_full_tool_displacement(
 			loose_source *= scale
 	_residuals[residual_key] = maxf(0.0, requested_with_residual - accepted)
 	var metadata := {
-		"region_id": String(candidate.get("region_id", "")),
+		"region_id": String(selected_candidate.get("region_id", "")),
 		"aggregate_id": String(injection.get("aggregate_id", "")),
 	}
 	if stable_source > EPSILON_M3:
-		_record_transaction(tick, action, "persistent_stable", "active", stable_source, stable_source, origin, velocity, metadata)
+		_record_transaction(tick, selected_action, "persistent_stable", "active", stable_source, stable_source, origin, velocity, metadata)
 	if loose_source > EPSILON_M3:
-		_record_transaction(tick, action, "persistent_loose", "active", loose_source, loose_source, origin, velocity, metadata)
+		_record_transaction(tick, selected_action, "persistent_loose", "active", loose_source, loose_source, origin, velocity, metadata)
 	var rejected := maxf(0.0, requested_with_residual - accepted)
 	if rejected > EPSILON_M3:
-		_record_transaction(tick, action, "persistent_stable", "active", rejected, 0.0, origin, velocity, {
-			"region_id": String(candidate.get("region_id", "")),
+		_record_transaction(tick, selected_action, "persistent_stable", "active", rejected, 0.0, origin, velocity, {
+			"region_id": String(selected_candidate.get("region_id", "")),
 			"reason": "activation_residual",
 		})
 
@@ -874,8 +874,12 @@ func _center_of_mass_local() -> Vector3:
 
 func _cell_center_local(index: int) -> Vector3:
 	var x := index % _grid_dimensions.x
+	# Whole-cell/sample indices intentionally discard the remainder.
+	@warning_ignore("integer_division")
 	var yz := index / _grid_dimensions.x
 	var y := yz % _grid_dimensions.y
+	# Whole-cell/sample indices intentionally discard the remainder.
+	@warning_ignore("integer_division")
 	var z := yz / _grid_dimensions.y
 	return Vector3(
 		(float(x) + 0.5) / float(_grid_dimensions.x) - 0.5,

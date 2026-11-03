@@ -196,6 +196,8 @@ func _classify_region(
 				continue
 			var penetration := surface - point.y
 			maximum_observed_penetration = maxf(maximum_observed_penetration, penetration)
+			# Whole-cell/sample indices intentionally discard the remainder.
+			@warning_ignore("integer_division")
 			var sample_index := point_index / points_per_sample
 			if (
 				penetration >= 0.001 and penetration <= maximum_depth + tolerance

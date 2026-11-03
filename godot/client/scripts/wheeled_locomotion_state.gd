@@ -135,7 +135,7 @@ func _step_wheel(body: RigidBody3D, wheel: Dictionary, angle: float, speed: floa
 	omega = move_toward(omega, 0.0, brake_torque / inertia * dt)
 	var remaining_brake := maxf(0.0, brake_torque / inertia * dt - absf(before_brake - omega))
 	var length := travel
-	var load := 0.0
+	var wheel_load := 0.0
 	var slip := 0.0
 	var tire_force := Vector2.ZERO
 	var grounded := false
@@ -148,14 +148,14 @@ func _step_wheel(body: RigidBody3D, wheel: Dictionary, angle: float, speed: floa
 			var velocity := _point_velocity(body, point)
 			if other != null:
 				velocity -= _point_velocity(other, point)
-			load = clampf(parameters.spring_n_m * (travel - length) - parameters.damper_n_s_m * velocity.dot(normal), 0.0, parameters.max_load_n)
-			grounded = load > 0.01
+			wheel_load = clampf(parameters.spring_n_m * (travel - length) - parameters.damper_n_s_m * velocity.dot(normal), 0.0, parameters.max_load_n)
+			grounded = wheel_load > 0.01
 			var forward := (body.global_basis * (Basis(Vector3.UP, -angle) * Vector3.FORWARD)).slide(normal).normalized()
 			var right := forward.cross(normal).normalized()
 			var v_long := velocity.dot(forward)
 			var v_side := velocity.dot(right)
 			var mass_per_wheel := body.mass / float(wheels.size())
-			var rolling_torque: float = parameters.rolling_resistance * load * radius
+			var rolling_torque: float = parameters.rolling_resistance * wheel_load * radius
 			omega = move_toward(omega, 0.0, rolling_torque / inertia * dt)
 			# Implicit contact impulse couples tire inertia and ground speed. The shared
 			# friction circle limits braking AND cornering, preserving actual sliding.
@@ -170,11 +170,11 @@ func _step_wheel(body: RigidBody3D, wheel: Dictionary, angle: float, speed: floa
 				var surface_mu: Variant = hit.collider.get_meta("wheel_friction")
 				if (surface_mu is float or surface_mu is int) and is_finite(float(surface_mu)):
 					mu *= clampf(float(surface_mu), 0.0, 2.0)
-			tire_force = tire_force.limit_length(mu * load)
+			tire_force = tire_force.limit_length(mu * wheel_load)
 			omega -= tire_force.x * radius / inertia * dt
 			omega = move_toward(omega, 0.0, remaining_brake)
 			slip = (omega * radius - v_long) / maxf(absf(v_long), 0.5)
-			var force := normal * load + forward * tire_force.x + right * tire_force.y
+			var force := normal * wheel_load + forward * tire_force.x + right * tire_force.y
 			body.apply_force(force, point - body.global_position)
 			if other != null and not other.freeze:
 				other.apply_force(-force, point - other.global_position)
@@ -183,7 +183,7 @@ func _step_wheel(body: RigidBody3D, wheel: Dictionary, angle: float, speed: floa
 	wheel.roll = wrapf(float(wheel.roll) + float(wheel.omega) * dt, -PI, PI)
 	return {"grounded": grounded, "steer_angle_rad": angle, "roll_angle_rad": wheel.roll,
 		"angular_speed_rad_s": wheel.omega, "suspension_length_m": length,
-		"compression_m": travel - length, "load_n": load, "slip_ratio": slip,
+		"compression_m": travel - length, "load_n": wheel_load, "slip_ratio": slip,
 		"tire_force_n": tire_force, "center_local": wheel.mount - Vector3.UP * length,
 		"point_world": hit.get("position", mount - up * (travel + radius)),
 		"normal_world": hit.get("normal", up), "support_source": hit.get("support_source", "physics"),

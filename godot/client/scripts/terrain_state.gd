@@ -14,6 +14,8 @@ const WORK_PAD_HALF_EXTENT_M := 10.0
 ## mesh/collider consumers can rebuild normals and shared chunk edges.
 const DIRTY_HALO_CELLS := 1
 
+# Public terrain snapshot/API field; retain its established name.
+@warning_ignore("shadowed_global_identifier")
 var seed: int
 var rows: int
 var columns: int
@@ -44,6 +46,8 @@ func _init(seed_value: int = DEFAULT_SEED, requested_rows: int = DEFAULT_ROWS, r
 	rows = clampi(requested_rows, 2, 201)
 	columns = clampi(requested_columns, 2, 201)
 	if rows * columns > MAX_CELLS:
+		# Keep the whole-column count within MAX_CELLS.
+		@warning_ignore("integer_division")
 		columns = maxi(2, MAX_CELLS / rows)
 	spacing_m = clampf(requested_spacing_m, 0.25, 1.0)
 	origin_xz = Vector2(-0.5 * float(columns - 1) * spacing_m, -0.5 * float(rows - 1) * spacing_m)

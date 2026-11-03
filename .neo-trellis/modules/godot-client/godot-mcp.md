@@ -105,7 +105,18 @@ The project baseline is a 1920x1080 viewport with responsive `canvas_items` /
 that the project baseline changed; verify the persisted settings with
 `project_manage(settings_get)` after the editor has reloaded the project.
 
-## Development gateway interpreter
+## Wrong vs Correct
+
+### Editor diagnostics and development Python (observed 2026-11-03)
+
+`logs_read(source="editor")` includes retained editor errors as well as current
+Debugger rows. A missing-class/cyclic-reference message can be stale: first
+scan, then revalidate the reported script and inspect a fresh run/cursor. Do not
+rewrite valid classes merely to remove retained log entries. The six test
+scripts reported in this session parsed successfully in fresh processes and
+through MCP. Script warnings should be corrected at their declarations; local
+integer-division annotations document intentional cell indexing/whole budgets,
+not a global warning disable.
 
 The development CAN launcher resolves the checkout's `.pixi/envs/gateway`
 interpreter, then `.pixi/envs/default`, when `python_command` remains `python`.
@@ -113,8 +124,6 @@ Explicit overrides and bundled executables retain precedence. Evidence: a bare
 PATH Python lacked `platformdirs` and exited before heartbeat despite a free
 TCP port; both project environments could load the gateway. A pre-heartbeat
 exit is therefore not sufficient evidence of a port conflict.
-
-## Wrong vs Correct
 
 ### Wrong
 

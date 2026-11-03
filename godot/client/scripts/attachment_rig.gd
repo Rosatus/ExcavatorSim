@@ -659,11 +659,11 @@ func _vec3_from_array(value: Variant) -> Vector3:
 	return Vector3.ZERO
 
 
-func _axis_from_name(name: String) -> Vector3:
+func _axis_from_name(axis_name: String) -> Vector3:
 	# Local axis names mean the positive axis: the baked table keys angles to
 	# the quaternion's +z/+y component sign, so "z" must be Vector3.BACK —
 	# using FORWARD (-z) mirrors the joint against the passive samples.
-	match name.to_lower():
+	match axis_name.to_lower():
 		"x": return Vector3.RIGHT
 		"y": return Vector3.UP
 		_: return Vector3.BACK
@@ -709,11 +709,11 @@ func _find_named_direct(parent: Node, segment: String) -> Node:
 	return null
 
 
-func _sanitize_name(name: String) -> String:
+func _sanitize_name(source_name: String) -> String:
 	# Match Godot's node-name validation used on glTF import: characters such
 	# as ".", ":", "/", "@", "\", "%" are replaced by "_" (not stripped), so
 	# "piston.001" resolves against the imported "piston_001".
-	return name.validate_node_name()
+	return source_name.validate_node_name()
 
 
 func _on_model_replacing() -> void:

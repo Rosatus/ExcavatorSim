@@ -280,6 +280,8 @@ static func bounded_surface_rates(normal: Vector3, tangent: Vector3, normal_spee
 		var free_mask := Vector3.ONE
 		for index in 3:
 			var state: int = code % 3
+			# Decode the next base-3 active-set digit using integer truncation.
+			@warning_ignore("integer_division")
 			code = code / 3
 			if state != 0:
 				fixed[index] = low[index] if state == 1 else high[index]

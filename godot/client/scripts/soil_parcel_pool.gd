@@ -337,7 +337,7 @@ func _build_barrier(extents: Vector3) -> void:
 
 func _activate_parcel(
 	volume_m3: float,
-	position: Vector3,
+	spawn_position: Vector3,
 	velocity: Vector3,
 	guarded: bool,
 ) -> bool:
@@ -347,7 +347,7 @@ func _activate_parcel(
 	var radius := _radius_for_volume(volume_m3)
 	var body := _bodies[index]
 	var scale_factor := radius
-	body.global_position = position
+	body.global_position = spawn_position
 	body.scale = Vector3.ONE
 	body.mass = maxf(volume_m3 * soil_density_kg_m3, 0.01)
 	var spread := Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(0.3, 1.2), _rng.randf_range(-1.0, 1.0)) * SPAWN_SPREAD_MPS

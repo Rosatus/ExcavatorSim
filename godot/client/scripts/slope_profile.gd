@@ -41,19 +41,19 @@ var _anchor_captured := false
 ## toe_height_m: terrain height sampled at the toe point.
 static func create(
 	tooth_world: Vector3,
-	axis_world: Vector3,
+	input_axis_world: Vector3,
 	distance_m: float,
-	angle_deg: float,
+	input_angle_deg: float,
 	toe_height_m: float
 ) -> SlopeProfile:
 	var profile := SlopeProfile.new()
 	profile.origin_xz = Vector2(tooth_world.x, tooth_world.z)
-	var flat := Vector2(axis_world.x, axis_world.z)
+	var flat := Vector2(input_axis_world.x, input_axis_world.z)
 	profile.axis = flat.normalized() if flat.length() > 0.001 else Vector2.RIGHT
 	profile.toe_s = distance_m
 	profile.toe_height = toe_height_m
-	profile.grade = tan(deg_to_rad(angle_deg))
-	profile.angle_deg = angle_deg
+	profile.grade = tan(deg_to_rad(input_angle_deg))
+	profile.angle_deg = input_angle_deg
 	return profile
 
 

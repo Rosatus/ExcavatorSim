@@ -147,6 +147,8 @@ func set_budget(count: int) -> void:
 	if _flow_particles != null:
 		_flow_particles.amount = maxi(_budget, 1)
 	if _dust_particles != null:
+		# Particle budgets are whole counts; fractional particles are discarded.
+		@warning_ignore("integer_division")
 		_dust_particles.amount = maxi(1, mini(720, _budget / 4))
 	_active_clod_cap = 0 if _budget < 1000 else (32 if _budget < 3000 else max_clods)
 
@@ -294,6 +296,8 @@ func _build_particles() -> void:
 func _build_dust_particles() -> void:
 	_dust_particles = GPUParticles3D.new()
 	_dust_particles.name = "ContactDust"
+	# Particle budgets are whole counts; fractional particles are discarded.
+	@warning_ignore("integer_division")
 	_dust_particles.amount = mini(720, _budget / 4)
 	_dust_particles.lifetime = 1.35
 	_dust_particles.randomness = 0.72
@@ -790,13 +794,13 @@ func _update_rejected_dump_feedback(status: Dictionary) -> void:
 	var event_id := String(status.get("rejected_dump_event_id", ""))
 	if event_id.is_empty() or event_id == _last_rejected_dump_event_id:
 		return
-	var position := status.get("rejected_dump_world", Vector3.ZERO) as Vector3
-	if not position.is_finite():
+	var dump_position := status.get("rejected_dump_world", Vector3.ZERO) as Vector3
+	if not dump_position.is_finite():
 		return
 	_last_rejected_dump_event_id = event_id
 	_rejected_dump_effect_count += 1
 	if emission_enabled and _budget >= 400 and _dust_particles != null:
-		_dust_particles.global_position = position
+		_dust_particles.global_position = dump_position
 		_dust_particles.restart()
 
 

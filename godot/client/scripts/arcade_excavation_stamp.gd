@@ -192,25 +192,25 @@ func build_proposals(pose_snapshot: Dictionary, terrain_snapshot: Dictionary, wa
 
 
 func get_status_snapshot() -> Dictionary:
-	var load: Dictionary = load_state.get_status_snapshot()
+	var load_snapshot: Dictionary = load_state.get_status_snapshot()
 	return {
 		"schema_version": SCHEMA_VERSION,
 		"configured": configured,
 		"mode": "arcade_stamp_v3",
 		"model_id": model_id,
 		"generation": generation,
-		"ledger_identity": String(load.get("ledger_identity", "arcade:unavailable")),
-		"bucket_capacity_m3": float(load.get("bucket_capacity_m3", 0.0)),
-		"bucket_volume_m3": float(load.get("bucket_volume_m3", 0.0)),
-		"payload_mass_kg": float(load.get("payload_mass_kg", 0.0)),
-		"fill_ratio": float(load.get("fill_ratio", 0.0)),
-		"center_of_mass_local": load.get("center_of_mass_local", Vector3.ZERO),
-		"fill_profile": load.get("fill_profile", PackedFloat32Array()),
-		"cell_grid": load.get("cell_grid", [1, 1, 1]),
-		"last_transaction": (load.get("last_transaction", {}) as Dictionary).duplicate(true),
-		"accepted_dump_event_id": String(load.get("accepted_dump_event_id", "")),
-		"dump_release_world": load.get("dump_release_world", Vector3.ZERO),
-		"dump_released_fill_ratio": float(load.get("dump_released_fill_ratio", 0.0)),
+		"ledger_identity": String(load_snapshot.get("ledger_identity", "arcade:unavailable")),
+		"bucket_capacity_m3": float(load_snapshot.get("bucket_capacity_m3", 0.0)),
+		"bucket_volume_m3": float(load_snapshot.get("bucket_volume_m3", 0.0)),
+		"payload_mass_kg": float(load_snapshot.get("payload_mass_kg", 0.0)),
+		"fill_ratio": float(load_snapshot.get("fill_ratio", 0.0)),
+		"center_of_mass_local": load_snapshot.get("center_of_mass_local", Vector3.ZERO),
+		"fill_profile": load_snapshot.get("fill_profile", PackedFloat32Array()),
+		"cell_grid": load_snapshot.get("cell_grid", [1, 1, 1]),
+		"last_transaction": (load_snapshot.get("last_transaction", {}) as Dictionary).duplicate(true),
+		"accepted_dump_event_id": String(load_snapshot.get("accepted_dump_event_id", "")),
+		"dump_release_world": load_snapshot.get("dump_release_world", Vector3.ZERO),
+		"dump_released_fill_ratio": float(load_snapshot.get("dump_released_fill_ratio", 0.0)),
 		"pending_cells": _pending_targets.size(),
 		"engaged": _engaged,
 		"engaged_ticks": _engaged_ticks,

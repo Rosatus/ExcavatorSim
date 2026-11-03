@@ -399,6 +399,8 @@ func _close_isolated_spikes(context: Dictionary) -> int:
 		covered_indices.append(int(index_value))
 	covered_indices.sort()
 	for index in covered_indices:
+		# Whole-cell/sample indices intentionally discard the remainder.
+		@warning_ignore("integer_division")
 		var row: int = index / columns
 		var column: int = index % columns
 		if row <= 0 or row >= rows - 1 or column <= 0 or column >= columns - 1:

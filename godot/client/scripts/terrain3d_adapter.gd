@@ -705,7 +705,7 @@ func _patch_region_heights(
 ## Records how the accepted logical grid maps onto the materialized presentation
 ## grid. Patches require an integral, in-bounds sample offset; otherwise every
 ## revision takes the full path (correct, just slower).
-func _compute_patch_capability(snapshot: Dictionary, presentation: Dictionary) -> void:
+func _compute_patch_capability(snapshot: Dictionary, _presentation: Dictionary) -> void:
 	_patch_capable = false
 	_patch_offset = Vector2i.ZERO
 	var logical_rows := int(snapshot["rows"])
@@ -879,11 +879,11 @@ func _add_multimesh_layer(layer_name: String, mesh: Mesh, transforms: Array[Tran
 
 
 func _rock_transform(entry: Dictionary) -> Transform3D:
-	var scale := float(entry["scale"])
-	var position: Vector3 = entry["position"]
-	var basis := Basis(Vector3.UP, float(entry["yaw"]))
-	basis = basis.scaled(Vector3(scale * 1.15, scale * 0.72, scale))
-	return Transform3D(basis, position + Vector3(0.0, scale * 0.18, 0.0))
+	var rock_scale := float(entry["scale"])
+	var rock_position: Vector3 = entry["position"]
+	var rock_basis := Basis(Vector3.UP, float(entry["yaw"]))
+	rock_basis = rock_basis.scaled(Vector3(rock_scale * 1.15, rock_scale * 0.72, rock_scale))
+	return Transform3D(rock_basis, rock_position + Vector3(0.0, rock_scale * 0.18, 0.0))
 
 
 func _load_rock_mesh(scene_path: String) -> Mesh:

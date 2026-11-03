@@ -1401,11 +1401,11 @@ func _apply_track_forces() -> void:
 	if fence != null and fence.enabled and fence.config.block:
 		var direction := _wheel_command.x if uses_wheels() else (_left_command + _right_command) * 0.5
 		var yaw := _wheel_command.z if uses_wheels() else (_left_command - _right_command) * 0.5
-		var scale: float = fence.travel_scale(self, direction, yaw)
-		_left_command *= scale
-		_right_command *= scale
-		_wheel_command.x *= scale
-		_wheel_command.y = maxf(_wheel_command.y, 1.0 - scale)
+		var travel_scale: float = fence.travel_scale(self, direction, yaw)
+		_left_command *= travel_scale
+		_right_command *= travel_scale
+		_wheel_command.x *= travel_scale
+		_wheel_command.y = maxf(_wheel_command.y, 1.0 - travel_scale)
 		# Cap closing planar velocity, including sideways momentum in a turn.
 		# Preserve retreat, tangential motion, gravity and passive pitch/roll.
 		fence.limit_chassis_velocity(self)
@@ -1476,8 +1476,8 @@ func _find_voxel_support_owner(collider: Node) -> Node:
 		if current is OffzoneSoilLayer:
 			return current
 		if current.is_class("VoxelTerrain"):
-			var owner := current.get_parent()
-			return owner if owner != null and owner.has_method("is_support_ready_at") else null
+			var terrain_owner := current.get_parent()
+			return terrain_owner if terrain_owner != null and terrain_owner.has_method("is_support_ready_at") else null
 		current = current.get_parent()
 	return null
 

@@ -60,7 +60,6 @@ var _consumed_batch_keys: Dictionary = {}
 var _consumed_batch_order: Array[String] = []
 var _parcel_pool: SoilParcelPool
 var _soil_tool_classifier := BucketSoilTool.new()
-var _bucket_surface_sweep := BucketSurfaceSweep.new()
 var _active_soil_patch: ActiveSoilPatch
 var _active_soil_presenter: ActiveSoilPatchPresenter
 var _active_soil_event_sequence := 0

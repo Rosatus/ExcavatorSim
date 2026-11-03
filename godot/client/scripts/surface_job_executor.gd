@@ -148,7 +148,7 @@ func active() -> bool:
 	return state in ["select", "lift", "navigate", "orient", "approach", "cut", "sweep", "verify", "finish_lift", "dump_lift", "dump_swing", "dump_open", "dump_close", "dump_return"]
 
 func start(plan: Dictionary, surface: LandXmlSurface, measurement: DtmSurfaceSampler,
-		snapshot: Dictionary, ctx: EquipmentKinematicsContext, identity: String) -> bool:
+		physics_snapshot: Dictionary, ctx: EquipmentKinematicsContext, identity: String) -> bool:
 	if ctx == null or not String(plan.get("error", "")).is_empty():
 		reason = String(plan.get("error", "运动学不可用"))
 		return false
@@ -169,7 +169,7 @@ func start(plan: Dictionary, surface: LandXmlSurface, measurement: DtmSurfaceSam
 	target_surface = surface
 	sampler = measurement
 	_zone_generation = sampler.zone.readiness.generation
-	_heading = snapshot.vehicle_forward_world
+	_heading = physics_snapshot.vehicle_forward_world
 	_swing_home = float(ctx.joint_positions.get("swing_joint", 0.0))
 	dump_cycles = 0
 	skipped_vertices = 0
@@ -178,7 +178,7 @@ func start(plan: Dictionary, surface: LandXmlSurface, measurement: DtmSurfaceSam
 	_continuous_cut = false
 	_finish_offset = 0.0
 	drive_command = Vector2.ZERO
-	_epoch = String(snapshot.get("authority_epoch", ""))
+	_epoch = String(physics_snapshot.get("authority_epoch", ""))
 	_identity = identity
 	_tick = -1
 	completed_stations = 0
@@ -322,7 +322,7 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 			transition("dump_close")
 			return Vector4.ZERO
 		var gate := float(visual.get("opening_down_dot", -1.0)) >= float(visual.get("effective_dump_threshold", 0.5)) + 0.1
-		return Vector4(0, 0, 0, 0 if gate else 0.65)
+		return Vector4(0, 0, 0, 0.0 if gate else 0.65)
 	if state == "dump_close":
 		if _joint_reached(ctx, "bucket_joint", _carry_bucket):
 			transition("dump_return")
@@ -361,15 +361,15 @@ func step(delta: float, physics: Dictionary, ctx: EquipmentKinematicsContext,
 	if state == "lift":
 		if reached(ctx, delta):
 			var position: Vector3 = stations[station_index].position
-			var offset := position - ctx.chassis_transform.origin
-			offset.y = 0
-			if offset.length() < (0.10 if bool(physics.get("locomotion_mode", "tracked") == "wheeled") else 0.05):
+			var station_offset := position - ctx.chassis_transform.origin
+			station_offset.y = 0
+			if station_offset.length() < (0.10 if bool(physics.get("locomotion_mode", "tracked") == "wheeled") else 0.05):
 				transition("orient")
 			else:
 				if not _corridor_safe():
 					fail("转场通道地形已改变或缺测")
 					return Vector4.ZERO
-				var reverse := offset.dot(physics.vehicle_forward_world) < 0
+				var reverse := station_offset.dot(physics.vehicle_forward_world) < 0
 				if not navigation.start(PackedVector3Array([position]), physics, {"reverse": reverse}):
 					fail("转场路线不可用")
 				else:
@@ -696,9 +696,9 @@ func _sector_orient(ctx: EquipmentKinematicsContext) -> Vector4:
 	var local_ready := true
 	for id in _local_targets:
 		var axis: Dictionary = axes[id]
-		var error := float(_local_targets[id]) - float(axis.angle)
-		local_commands[id] = clampf(error * 2.5 / float(axis.rate), -0.25, 0.25)
-		local_ready = local_ready and absf(error) < 0.002
+		var local_error := float(_local_targets[id]) - float(axis.angle)
+		local_commands[id] = clampf(local_error * 2.5 / float(axis.rate), -0.25, 0.25)
+		local_ready = local_ready and absf(local_error) < 0.002
 	if not local_ready:
 		return Vector4.ZERO
 	local_commands.clear()

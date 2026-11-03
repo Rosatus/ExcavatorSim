@@ -7,7 +7,6 @@ const Capture := preload("res://scripts/performance_capture.gd")
 const MenuControls := preload("res://scenes/operator_menu_controls.tscn")
 
 const UIStrings := preload("res://scripts/operator_ui_strings.gd")
-const SlopeSideView := preload("res://scripts/slope_side_view.gd")
 const DtmPanel := preload("res://scripts/dtm_dashboard.gd")
 const FenceDashboard := preload("res://scripts/electronic_fence_dashboard.gd")
 const ElevationHUD := preload("res://scripts/elevation_guidance_hud.gd")
@@ -775,7 +774,10 @@ func _apply_window_mode(mode_id: String) -> void:
 		_:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 			var screen := DisplayServer.screen_get_position(DisplayServer.window_get_current_screen())
+			# Window placement uses integer pixel coordinates.
+			@warning_ignore("integer_division")
 			screen += DisplayServer.screen_get_size() / 2
+			@warning_ignore("integer_division")
 			DisplayServer.window_set_position(screen - DisplayServer.window_get_size() / 2)
 
 
@@ -1812,8 +1814,6 @@ func _offer_segment_save(bridge: Node) -> void:
 	dialog.file_selected.connect(func(target: String) -> void:
 		var err := DirAccess.rename_absolute(source, target) \
 			if source.to_lower() != target.to_lower() else OK
-		if err != OK and source.to_lower() != target.to_lower():
-			err = FileAccess.open(source, FileAccess.READ).get_buffer(-1) != null if false else err
 		if err == OK and source.to_lower() != target.to_lower():
 			DirAccess.remove_absolute(source)
 		if err == OK:

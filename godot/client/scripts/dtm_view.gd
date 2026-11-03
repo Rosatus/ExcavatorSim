@@ -747,10 +747,10 @@ func _draw_overlay() -> void:
 	if model == null or model.surface == null or not (mode in ["iso", "plan"]):
 		return
 	if mode == "plan" and not profile_bucket.is_empty():
-		var tooth: Vector3 = profile_bucket.tooth
-		var axis: Vector2 = profile_bucket.axis
-		var reach := Vector3(axis.x, 0, axis.y) * 3.0
-		var line := clip_segment(_project(tooth - reach), _project(tooth + reach), _plot)
+		var profile_tooth: Vector3 = profile_bucket.tooth
+		var profile_axis: Vector2 = profile_bucket.axis
+		var reach := Vector3(profile_axis.x, 0, profile_axis.y) * 3.0
+		var line := clip_segment(_project(profile_tooth - reach), _project(profile_tooth + reach), _plot)
 		if line.size() == 2:
 			overlay.draw_dashed_line(line[0], line[1], Color(TOOTH, 0.8), 1.5, 4)
 	if bucket.is_empty():

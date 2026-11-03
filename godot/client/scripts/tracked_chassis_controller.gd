@@ -635,7 +635,7 @@ func _refresh_slope_preview(delta: float) -> void:
 ## rebuilds, no terrain sweeps. The heavier snapshot (context + centerline
 ## strip) rides the same cadence so the HUD glides instead of stepping;
 ## the genuinely expensive FK reach sweep stays preview-only.
-func _refresh_slope_view(delta: float) -> void:
+func _refresh_slope_view(_delta: float) -> void:
 	if _slope_profile == null:
 		return
 	_jolt_runtime.refresh_slope_cut_mark(_slope_profile, _slope_preview_result)

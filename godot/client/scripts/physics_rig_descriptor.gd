@@ -99,7 +99,7 @@ static func from_dictionary_for_test(data: Dictionary) -> PhysicsRigDescriptor:
 	return descriptor
 
 
-func is_valid_for(model_id: String, model_version: String) -> bool:
+func is_valid_for(model_id: String, expected_model_version: String) -> bool:
 	_validation_error = ""
 	if not _expected_sha256.is_empty() and _actual_sha256 != _expected_sha256:
 		return _reject("physics_rig_sha256", "does not match model catalog")
@@ -111,7 +111,7 @@ func is_valid_for(model_id: String, model_version: String) -> bool:
 		return _reject("coordinate_basis", "must equal godot-y-up-right-handed-meters")
 	if _data.get("model_id") != model_id:
 		return _reject("model_id", "does not match active model")
-	if _data.get("model_version") != model_version:
+	if _data.get("model_version") != expected_model_version:
 		return _reject("model_version", "does not match active model")
 	if String(_data.get("rig_id", "")).is_empty():
 		return _reject("rig_id", "must be a non-empty string")
@@ -298,13 +298,13 @@ func _validate_joints(value: Variant) -> bool:
 	return _validate_rest_closure(value)
 
 
-func _validate_rest_closure(joints: Array) -> bool:
+func _validate_rest_closure(joint_entries: Array) -> bool:
 	var bodies_by_name := {}
 	for body_value in _data.get("bodies", []):
 		var body := body_value as Dictionary
 		bodies_by_name[String(body.get("name", ""))] = _rows_to_transform(body.get("rest_transform_godot", []))
-	for index in joints.size():
-		var joint := joints[index] as Dictionary
+	for index in joint_entries.size():
+		var joint := joint_entries[index] as Dictionary
 		var parent_rest := bodies_by_name.get(String(joint.get("parent_body", ""))) as Transform3D
 		var child_rest := bodies_by_name.get(String(joint.get("child_body", ""))) as Transform3D
 		var parent_anchor := _rows_to_transform(joint.get("parent_anchor_godot", []))
@@ -337,30 +337,30 @@ func _validate_actuator(value: Variant, path: String) -> bool:
 func _validate_tracks(value: Variant) -> bool:
 	if not value is Dictionary:
 		return _reject("tracks", "must be an object")
-	var tracks := value as Dictionary
-	if not _fields_with_optional(tracks, TRACK_FIELDS, OPTIONAL_TRACK_RESPONSE_FIELDS + OPTIONAL_TRACK_ORIENTATION_FIELDS, "tracks"):
+	var track_data := value as Dictionary
+	if not _fields_with_optional(track_data, TRACK_FIELDS, OPTIONAL_TRACK_RESPONSE_FIELDS + OPTIONAL_TRACK_ORIENTATION_FIELDS, "tracks"):
 		return false
-	if tracks.has("local_forward_axis") and String(tracks.get("local_forward_axis", "")) not in ["-Z", "+Z"]:
+	if track_data.has("local_forward_axis") and String(track_data.get("local_forward_axis", "")) not in ["-Z", "+Z"]:
 		return _reject("tracks.local_forward_axis", "must equal -Z or +Z")
 	for field in TRACK_FIELDS:
 		if field == "traction_points_per_side" or field == "friction":
 			continue
-		if not _positive_number(tracks.get(field)):
+		if not _positive_number(track_data.get(field)):
 			return _reject("tracks.%s" % field, "must be finite and positive")
 	for field in OPTIONAL_TRACK_RESPONSE_FIELDS:
-		if tracks.has(field) and not _positive_number(tracks.get(field)):
+		if track_data.has(field) and not _positive_number(track_data.get(field)):
 			return _reject("tracks.%s" % field, "must be finite and positive when present")
-	if tracks.has("minimum_traction_ratio") and float(tracks["minimum_traction_ratio"]) > 0.5:
+	if track_data.has("minimum_traction_ratio") and float(track_data["minimum_traction_ratio"]) > 0.5:
 		return _reject("tracks.minimum_traction_ratio", "must be at most 0.5")
-	var points: Variant = tracks.get("traction_points_per_side")
+	var points: Variant = track_data.get("traction_points_per_side")
 	if not _integer_in_range(points, 2, 16):
 		return _reject("tracks.traction_points_per_side", "must be an integer from 2 to 16")
-	if not _finite_number(tracks.get("friction")) or float(tracks.get("friction")) < 0.0 or float(tracks.get("friction")) > 4.0:
+	if not _finite_number(track_data.get("friction")) or float(track_data.get("friction")) < 0.0 or float(track_data.get("friction")) > 4.0:
 		return _reject("tracks.friction", "must be finite and between 0 and 4")
 	for field in ["pivot_lateral_resistance_scale", "yaw_assist_scale"]:
-		if float(tracks.get(field)) > 1.0:
+		if float(track_data.get(field)) > 1.0:
 			return _reject("tracks.%s" % field, "must be at most 1")
-	if float(tracks.get("pivot_lateral_resistance_scale")) <= 0.0:
+	if float(track_data.get("pivot_lateral_resistance_scale")) <= 0.0:
 		return _reject("tracks.pivot_lateral_resistance_scale", "must be greater than 0")
 	return true
 

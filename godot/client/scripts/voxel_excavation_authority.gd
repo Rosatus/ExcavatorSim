@@ -1866,6 +1866,8 @@ func _sample_deposit_surface_domain(center: Vector2i, radius: int, previous: Dic
 	heights.resize(side * side)
 	gradients.resize(side * side)
 	var previous_side := int(previous.get("side", 0))
+	# The centered domain grows in whole-cell pairs.
+	@warning_ignore("integer_division")
 	var inset := (side - previous_side) / 2
 	var previous_heights := previous.get("heights", PackedFloat64Array()) as PackedFloat64Array
 	var previous_gradients := previous.get("gradients", PackedFloat32Array()) as PackedFloat32Array
@@ -2715,8 +2717,12 @@ func _cell_changes(before: PackedFloat32Array, after: PackedFloat32Array, size: 
 	var cell_indices: Array[int] = []
 	for sample_index in changed_samples:
 		var x := sample_index % size.x
+		# Whole-cell/sample indices intentionally discard the remainder.
+		@warning_ignore("integer_division")
 		var remainder := sample_index / size.x
 		var y := remainder % size.y
+		# Whole-cell/sample indices intentionally discard the remainder.
+		@warning_ignore("integer_division")
 		var z := remainder / size.y
 		for dz in range(maxi(0, z - 1), mini(z, cells_z - 1) + 1):
 			for dy in range(maxi(0, y - 1), mini(y, cells_y - 1) + 1):
@@ -2728,8 +2734,12 @@ func _cell_changes(before: PackedFloat32Array, after: PackedFloat32Array, size: 
 	cell_indices.sort()
 	for cell_index in cell_indices:
 		var x := cell_index % cells_x
+		# Whole-cell/sample indices intentionally discard the remainder.
+		@warning_ignore("integer_division")
 		var remainder := cell_index / cells_x
 		var y := remainder % cells_y
+		# Whole-cell/sample indices intentionally discard the remainder.
+		@warning_ignore("integer_division")
 		var z := remainder / cells_y
 		_cell_change_at(before, after, size, origin, x, y, z, cell_volume, changes)
 	return changes

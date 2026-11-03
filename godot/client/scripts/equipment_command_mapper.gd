@@ -127,8 +127,8 @@ func _load_profile(path: String) -> void:
 		if not signs is Array or (signs as Array).size() != 4 or String((entry as Dictionary)["evidence"]).is_empty():
 			_last_error = "equipment command model payload is invalid: %s" % model_id
 			return
-		for sign in signs as Array:
-			if not (sign is int or sign is float) or not [ -1.0, 1.0 ].has(float(sign)):
+		for axis_sign in signs as Array:
+			if not (axis_sign is int or axis_sign is float) or not [ -1.0, 1.0 ].has(float(axis_sign)):
 				_last_error = "equipment command signs must be +/-1: %s" % model_id
 				return
 	_models = models.duplicate(true)

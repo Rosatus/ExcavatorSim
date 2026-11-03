@@ -222,7 +222,7 @@ func get_view_snapshot_for_test() -> Dictionary:
 		"mode": _mode,
 		"display_name": get_mode_display_name(),
 		"model_id": _active_model_id,
-		"anchor_name": _target.name if is_instance_valid(_target) else "",
+		"anchor_name": String(_target.name) if is_instance_valid(_target) else "",
 		"anchor_instance_id": _target.get_instance_id() if is_instance_valid(_target) else 0,
 		"focus": _current_focus,
 		"desired_position": _desired_position,

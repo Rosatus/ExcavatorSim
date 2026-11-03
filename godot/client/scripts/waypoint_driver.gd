@@ -63,13 +63,13 @@ func is_active() -> bool:
 	return state in ["arming", "aligning", "driving", "braking"]
 
 
-func start(route: PackedVector3Array, snapshot: Dictionary, parameters: Dictionary = {}) -> bool:
-	if route.is_empty() or route.size() > 256 or not _valid_snapshot(snapshot):
+func start(route: PackedVector3Array, physics_snapshot: Dictionary, parameters: Dictionary = {}) -> bool:
+	if route.is_empty() or route.size() > 256 or not _valid_snapshot(physics_snapshot):
 		return false
 	for point in route:
 		if not point.is_finite():
 			return false
-	var next_wheeled := String(snapshot.get("locomotion_mode", "tracked")) == "wheeled"
+	var next_wheeled := String(physics_snapshot.get("locomotion_mode", "tracked")) == "wheeled"
 	var next_belt := float(parameters.get("max_belt_speed_m_s", 3.1))
 	var next_gauge := float(parameters.get("gauge_m", 2.0))
 	var next_wheelbase := float(parameters.get("wheelbase_m", 2.6))
@@ -80,9 +80,9 @@ func start(route: PackedVector3Array, snapshot: Dictionary, parameters: Dictiona
 		if bool(parameters.get("reverse", false)):
 			# Surface jobs reserve a straight retreat corridor. Do not silently
 			# replace reverse with a forward U-turn through the excavation.
-			var direction := route[0] - (snapshot.body_transform as Transform3D).origin
+			var direction := route[0] - (physics_snapshot.body_transform as Transform3D).origin
 			direction.y = 0
-			if route.size() != 1 or direction.normalized().dot(-Vector3(snapshot.vehicle_forward_world)) < cos(deg_to_rad(3)):
+			if route.size() != 1 or direction.normalized().dot(-Vector3(physics_snapshot.vehicle_forward_world)) < cos(deg_to_rad(3)):
 				return false
 		for i in range(1, route.size()):
 			if Vector2(route[i].x - route[i - 1].x, route[i].z - route[i - 1].z).length() < next_wheelbase / tan(next_steer) * 2.16:
@@ -96,8 +96,8 @@ func start(route: PackedVector3Array, snapshot: Dictionary, parameters: Dictiona
 	points = route.duplicate()
 	index = 0
 	completed_points = 0
-	segment_start = (snapshot.body_transform as Transform3D).origin
-	_epoch = String(snapshot.authority_epoch)
+	segment_start = (physics_snapshot.body_transform as Transform3D).origin
+	_epoch = String(physics_snapshot.authority_epoch)
 	_last_tick = -1
 	reason = ""
 	_reset_segment()
@@ -111,8 +111,8 @@ func pause(why: String) -> void:
 		reason = why
 
 
-func resume(snapshot: Dictionary) -> bool:
-	if state != "paused" or not _valid_snapshot(snapshot) or String(snapshot.authority_epoch) != _epoch:
+func resume(physics_snapshot: Dictionary) -> bool:
+	if state != "paused" or not _valid_snapshot(physics_snapshot) or String(physics_snapshot.authority_epoch) != _epoch:
 		return false
 	reason = ""
 	_reset_segment()
@@ -145,7 +145,7 @@ func _reset_segment() -> void:
 	_yaw_trim = 0.0
 
 
-func step(delta: float, snapshot: Dictionary) -> Vector3:
+func step(delta: float, physics_snapshot: Dictionary) -> Vector3:
 	# tracked: x/y = left/right. wheeled: x/y/z = throttle/brake/steer.
 	var stopped := Vector3(0, 1, 0) if wheeled else Vector3.ZERO
 	if not is_active():
@@ -157,10 +157,10 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 	if _segment_s > 120.0:
 		_fail("no_progress")
 		return stopped
-	if not _valid_snapshot(snapshot) or String(snapshot.authority_epoch) != _epoch:
+	if not _valid_snapshot(physics_snapshot) or String(physics_snapshot.authority_epoch) != _epoch:
 		_fail("invalid_state")
 		return stopped
-	var tick := int(snapshot.physics_tick)
+	var tick := int(physics_snapshot.physics_tick)
 	if tick <= _last_tick:
 		_stale_s += delta
 		if _stale_s > 0.25:
@@ -168,7 +168,7 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 		return stopped
 	_last_tick = tick
 	_stale_s = 0.0
-	if not bool(snapshot.get("grounded", false)):
+	if not bool(physics_snapshot.get("grounded", false)):
 		_unsupported_s += delta
 		if _unsupported_s > 0.5:
 			_fail("unsupported")
@@ -180,15 +180,15 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 		if _arm_s >= 0.1:
 			state = "driving" if wheeled else "aligning"
 		return Vector3.ZERO
-	var position := (snapshot.body_transform as Transform3D).origin
+	var position := (physics_snapshot.body_transform as Transform3D).origin
 	var p := Vector2(position.x, position.z)
 	var target := Vector2(points[index].x, points[index].z)
 	var start_xz := Vector2(segment_start.x, segment_start.z)
 	var offset := target - p
 	distance_m = offset.length()
-	var velocity: Vector3 = snapshot.linear_velocity
+	var velocity: Vector3 = physics_snapshot.linear_velocity
 	var speed := Vector2(velocity.x, velocity.z).length()
-	var forward_3d: Vector3 = snapshot.vehicle_forward_world
+	var forward_3d: Vector3 = physics_snapshot.vehicle_forward_world
 	var forward := Vector2(forward_3d.x, forward_3d.z).normalized()
 	if reverse:
 		forward = -forward
@@ -203,7 +203,7 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 		segment_start = points[index]
 		index += 1
 		_reset_segment()
-		return _wheel_command(snapshot, p, forward, right, speed)
+		return _wheel_command(physics_snapshot, p, forward, right, speed)
 	if distance_m < _best_distance - 0.04:
 		_best_distance = distance_m
 		_no_progress_s = 0.0
@@ -226,7 +226,7 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 			state = "driving" if wheeled else "aligning"
 			_stable_s = 0.0
 			return stopped
-		if speed < stop_speed and absf((snapshot.angular_velocity as Vector3).y) < 0.06:
+		if speed < stop_speed and absf((physics_snapshot.angular_velocity as Vector3).y) < 0.06:
 			_stable_s += delta
 		else:
 			_stable_s = 0.0
@@ -244,7 +244,7 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 	var aim := start_xz + minf(line.length(), along * line.length() + lookahead) * line.normalized()
 	var direction := (aim - p).normalized() if distance_m > lookahead else offset.normalized()
 	var error := atan2(right.dot(direction), forward.dot(direction))
-	var yaw_right := -(snapshot.angular_velocity as Vector3).y
+	var yaw_right := -(physics_snapshot.angular_velocity as Vector3).y
 	if not wheeled:
 		# Pivot toward the fixed segment bearing, not the lateral lookahead
 		# correction. Arrival tolerance can leave us beside the next segment.
@@ -301,7 +301,7 @@ func step(delta: float, snapshot: Dictionary) -> Vector3:
 		var left := (signed_travel + omega * track_width * 0.5) / belt_speed
 		var right_command := (signed_travel - omega * track_width * 0.5) / belt_speed
 		return Vector3(clampf(left, -1, 1), clampf(right_command, -1, 1), 0)
-	return _wheel_command(snapshot, p, forward, right, speed)
+	return _wheel_command(physics_snapshot, p, forward, right, speed)
 
 
 func _wheel_lookahead() -> float:

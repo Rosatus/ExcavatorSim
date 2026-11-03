@@ -310,9 +310,17 @@ func _dirty_chunk_keys(snapshot: Dictionary, rows: int, columns: int, chunk: int
 		return keys
 	var chunk_rows := ceili(float(rows - 1) / float(chunk))
 	var chunk_columns := ceili(float(columns - 1) / float(chunk))
+	# Whole-cell/sample indices intentionally discard the remainder.
+	@warning_ignore("integer_division")
 	var min_row_chunk := clampi(dirty.position.y / chunk, 0, chunk_rows - 1)
+	# Whole-cell/sample indices intentionally discard the remainder.
+	@warning_ignore("integer_division")
 	var max_row_chunk := clampi((dirty.position.y + dirty.size.y - 1) / chunk, 0, chunk_rows - 1)
+	# Whole-cell/sample indices intentionally discard the remainder.
+	@warning_ignore("integer_division")
 	var min_column_chunk := clampi(dirty.position.x / chunk, 0, chunk_columns - 1)
+	# Whole-cell/sample indices intentionally discard the remainder.
+	@warning_ignore("integer_division")
 	var max_column_chunk := clampi((dirty.position.x + dirty.size.x - 1) / chunk, 0, chunk_columns - 1)
 	for row_chunk in range(min_row_chunk, max_row_chunk + 1):
 		for column_chunk in range(min_column_chunk, max_column_chunk + 1):

@@ -104,8 +104,8 @@ func window_stats() -> Vector2:
 		peak = maxf(peak, value.y)
 	return Vector2(minimum, peak)
 
-func _text(position: Vector2, text: String, font_size: int = 12, color: Color = Color.WHITE) -> void:
-	draw_string(ThemeDB.fallback_font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+func _text(text_position: Vector2, text: String, font_size: int = 12, color: Color = Color.WHITE) -> void:
+	draw_string(ThemeDB.fallback_font, text_position, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 func _draw() -> void:
 	draw_style_box(_panel_style, Rect2(Vector2.ZERO, size))
