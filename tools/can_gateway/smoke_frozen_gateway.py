@@ -121,7 +121,7 @@ def verify_calibration_restart(executable: Path, temp: Path, environment: dict[s
                 next(
                     row[9]
                     for row in rows
-                    if int(row[5], 16) == (0x18F10000 if model == "sy155w" else 0x18FF3B00)
+                    if int(row[5], 16) == (0x18F10000 if model in ("sy135", "sy155w") else 0x18FF3B00)
                 )
             )
         if payloads[0] == payloads[1]:

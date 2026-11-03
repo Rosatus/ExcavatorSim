@@ -1,4 +1,4 @@
-"""SY135C_RT wire projection and RootPilot's fixed eight-fragment GNSS transport."""
+"""standard_rt wire projection and RootPilot's fixed eight-fragment GNSS transport."""
 
 from __future__ import annotations
 

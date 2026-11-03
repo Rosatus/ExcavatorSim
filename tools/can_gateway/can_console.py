@@ -270,6 +270,9 @@ class CanConsoleRuntime:
         version: str,
     ) -> None:
         key = canonical_can_key(can_id)
+        if can_id == TRAVEL_CAN_ID and key in self.entries:
+            # Prefer the selected DBC's layout and signal names over a fallback.
+            return
         capable = can_id in simulation_rates
         self.entries[key] = _ConsoleEntry(
             key=key,

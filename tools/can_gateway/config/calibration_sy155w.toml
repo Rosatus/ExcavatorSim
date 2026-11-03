@@ -1,4 +1,26 @@
+# ICT calibration parameters
 # 单位：length/offset 为 m，angle/imu_car/imu_component 为 degree。
+# [machine]
+# excavatorType: 机型（1=标准 2=偏摆臂 3=双节臂 4=偏摆+双节）。
+# [length]
+# m_lMN/m_lNQ/m_lQK/m_lMK: EC/CD/DF/EF 四连杆固定长度。
+# m_lCF: AL 大臂（动臂）长度；m_lFQ: LD 斗杆（小臂）长度；m_lFQ2: 双节臂第二段长度。
+# m_lFQ2 由结构图纸给定，不参与标定、界面不可编辑；双节机型（excavatorType 3/4）需手工在本文件填写，为 0 时双节链不生效、按标准臂计算。
+# m_lQV: DM 铲斗长度，等于属具长度 + 误差补偿；bucketWidth: 铲斗宽。
+# [angle]
+# m_angNQF: CDL 固定夹角；m_angKQV: FDM 固定夹角。
+# [imu_car]
+# roll: 车身 IMU 横滚角安装误差；pitch: 车身 IMU 俯仰角安装误差；yaw: 车身 IMU 航向角安装误差；swing: 偏摆臂角度传感器零位误差（仅偏摆机型）。
+# [imu_component]
+# pitch_boom: 动臂 IMU 俯仰角安装误差；pitch_arm: 斗杆 IMU 俯仰角安装误差；pitch_arm2: 斗杆2 IMU 俯仰角安装误差（仅双节臂）；pitch_bucket: 铲斗 IMU 俯仰角安装误差。
+# [offset]
+# GO_Tx/GO_Ty/GO_Tz: GNSS 天线 → 回转中心 X/Y/Z 偏移；OC_Tx/OC_Ty/OC_Tz: 回转中心 → 动臂支点 X/Y/Z 偏移。
+# [slew_sensor]
+# calibrated: 回转传感器零点标定状态（true/false）。
+# [swing_boom_sensor]
+# calibrated: 偏摆传感器零点标定状态（true/false）。
+# [sensor]
+# type: 传感器类型（legacy 或 RootPilotOEM）。
 
 [meta]
 schema_version = 2
@@ -11,12 +33,10 @@ m_lMN = 0.4930
 m_lNQ = 0.2900
 m_lQK = 0.3750
 m_lMK = 0.4220
-# SY155W 第二段实测长度尚未提供；0 为迁移占位值，不代表该机无第二段。
-# Gateway 角度投影不使用此长度；供接收端几何计算使用前须填写实测值。
-m_lFQ2 = 0.0000
-m_lFQ = 2.4926
-m_lCF = 4.5736
-m_lQV = 1.2291
+m_lCF = 4.6543
+m_lFQ = 2.5294
+m_lFQ2 = 2.5294
+m_lQV = 1.1927
 bucketWidth = 0.9550
 
 [angle]
@@ -24,26 +44,24 @@ m_angNQF = 4.8820
 m_angKQV = 108.4000
 
 [imu_car]
-roll = 1.0475
-pitch = -0.5500
-yaw = -0.2699
+roll = 0.0575
+pitch = -0.4300
+yaw = -0.6676
 swing = 0.0000
 
 [imu_component]
-pitch_boom = 0.4713
-# Canonical GuideSystem name for the second-arm IMU mounting error.
-pitch_arm2 = 0.4713
-pitch_arm = -0.1928
-pitch_bucket = 4.9748
+pitch_boom = -0.7980
+pitch_arm = 1.5965
+pitch_bucket = 9.1512
+pitch_arm2 = 0.0000
 
-# GO: GNSS 天线 → 回转中心；OC: 回转中心 → 动臂支点。
 [offset]
-OC_Tx = 0.1424
-OC_Ty = 0.2048
-OC_Tz = -1.0747
-GO_Tx = -1.0958
-GO_Ty = 1.6517
+GO_Tx = -0.1350
+GO_Ty = -0.6800
 GO_Tz = 0.0000
+OC_Tx = 0.1850
+OC_Ty = 0.9350
+OC_Tz = -1.1160
 
 [slew_sensor]
 calibrated = false
@@ -52,4 +70,4 @@ calibrated = false
 calibrated = false
 
 [sensor]
-type = "RootPilotOEM"
+type = "legacy"

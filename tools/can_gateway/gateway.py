@@ -115,13 +115,13 @@ _MODEL_CODECS: dict[str, DbcCodec] = {}
 
 
 def protocol_codec(model: str = DEFAULT_MODEL) -> DbcCodec:
-    if model in ("sy80u", "sy155w"):
+    if model in ("sy135", "sy80u", "sy155w"):
         if model not in _MODEL_CODECS:
             _MODEL_CODECS[model] = load_protocol_codec(resource_root() / "dbc", model)
         return _MODEL_CODECS[model]
     global _PROTOCOL_CODEC
     if _PROTOCOL_CODEC is None:
-        _PROTOCOL_CODEC = load_protocol_codec(resource_root() / "dbc")
+        _PROTOCOL_CODEC = load_protocol_codec(resource_root() / "dbc", model)
     return _PROTOCOL_CODEC
 
 
@@ -333,9 +333,10 @@ def simulation_rates(args: argparse.Namespace, model: str) -> dict[int, float]:
     }
     if model == "sy80u":
         rates[0x18FF3E00] = float(args.imu_hz)
-    if model == "sy155w":
+    if model in ("sy135", "sy155w"):
         rates = {
-            **{can_id: float(args.imu_hz) for can_id in IMU_IDS.values()},
+            **{can_id: float(args.imu_hz) for link, can_id in IMU_IDS.items()
+               if model == "sy155w" or link != "boom2"},
             COG_ID: float(args.rtk_hz),
             GNSS_ID: float(args.rtk_hz),
             0x256: float(args.travel_hz),
@@ -352,14 +353,16 @@ def model_console(
         if getattr(sys, "frozen", False)
         else Path(__file__).resolve().parent / "dbc"
     )
-    model_subdir = model if model in ("sy80u", "sy155w") else ""
+    model_subdir = "standard_rt" if model in ("sy135", "sy155w") else (
+        "sy80u" if model == "sy80u" else ""
+    )
     operator_roots = [resource_root() / "dbc" / model_subdir]
     adjacent_root = adjacent_root / model_subdir
     if getattr(sys, "frozen", False) or adjacent_root.is_dir():
         operator_roots.append(adjacent_root)
     operator_roots.extend(Path(path) for path in getattr(args, "dbc_dir", []))
     store = DbcConfigStore()
-    if model in ("sy80u", "sy155w"):
+    if model in ("sy135", "sy80u", "sy155w"):
         store = DbcConfigStore(store.path.parent / model / store.path.name)
     operator_dbc = OperatorDbcRuntime(operator_roots, store=store)
     can_console = CanConsoleRuntime(
@@ -1435,12 +1438,15 @@ def _prepare_frames(
                 roll, pitch, yaw = state.link_rpy(link)
             else:
                 roll, pitch, yaw = projection.imu_rpy_deg[link]
-            can_id = IMU_IDS[link] if model == "sy155w" else RUFINEN_IDS[link]
+            # Body IMU wire convention for 135RT/155W; keep pose projection intact.
+            if link == "body" and model in ("sy135", "sy155w"):
+                pitch = -pitch
+            can_id = IMU_IDS[link] if model in ("sy135", "sy155w") else RUFINEN_IDS[link]
             definition = codec.unique_message_by_frame(can_id, is_extended=True)
             slots = state.sensor_slots(roll, pitch, yaw)
             payload = (
                 encode_imu(codec, can_id, (roll, pitch, yaw))
-                if model == "sy155w"
+                if model in ("sy135", "sy155w")
                 else encode_sy80u_imu(codec, can_id, (roll, pitch, yaw))
                 if model == "sy80u"
                 else encode_godot_imu(codec, can_id, slots)
@@ -1459,7 +1465,7 @@ def _prepare_frames(
                 )
             )
 
-    if model != "sy155w" and scheduler.due("slew", tick):
+    if model not in ("sy135", "sy155w") and scheduler.due("slew", tick):
         definition = codec.unique_message_by_frame(0x18FFF000, is_extended=True)
         # Round on the circular sensor lattice before strict physical-range
         # validation: tiny negative angles can round through 65536 back to zero.
@@ -1483,16 +1489,23 @@ def _prepare_frames(
 
     if scheduler.due("travel", tick):
         left, right = state.travel_pressures()
-        pending.append(
-            ("travel", 0x256, False, TRAVEL_CAN_CHANNEL, encode_travel_frame(left, right))
-        )
+        if model in ("sy135", "sy155w"):
+            definition = codec.unique_message_by_frame(0x256, is_extended=False)
+            payload = codec.encode_frame(0x256, {
+                "Left_Pilot_Pressure": left, "Right_Pilot_Pressure": right,
+            }, is_extended=False)
+            pending.append(("travel", 0x256, False, definition.channel, payload))
+        else:
+            pending.append(
+                ("travel", 0x256, False, TRAVEL_CAN_CHANNEL, encode_travel_frame(left, right))
+            )
 
     if scheduler.due("rtk", tick):
         rtk_state = state if projection is None else QmlRtkState(projection)
         satellite_status = 0 if projection is None else projection.satellite_status
         rtk_frames = (
             encode_gnss(codec, rtk_state, sample.tick_ms)
-            if model == "sy155w"
+            if model in ("sy135", "sy155w")
             else encode_godot_rtk(codec, rtk_state, satellite_status=satellite_status)
         )
         for can_id, payload in rtk_frames.items():

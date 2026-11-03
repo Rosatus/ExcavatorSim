@@ -125,6 +125,7 @@ class ElevationGuidanceTest(unittest.TestCase):
 
     def test_articulated_geometry_is_not_invented(self):
         profile = load_qml_profile("builtin:qml-sy155w-ground-truth")
+        profile = replace(profile, calibration=replace(profile.calibration, m_lFQ2=0.0))
         with self.assertRaisesRegex(CalibrationError, "measured positive m_lFQ2"):
             tooth_elevation_m(pose(), profile)
         profile = replace(profile, calibration=replace(profile.calibration, m_lFQ2=1.5))

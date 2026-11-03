@@ -164,7 +164,7 @@ class GatewayStandaloneDbcProcessTest(unittest.TestCase):
                 message = next(
                     item
                     for item in console["messages"]
-                    if item["message"]["frame_id"] == 0x0CFDA800
+                    if item["message"]["frame_id"] == 0x18F10000
                 )
                 key = urllib.parse.quote(message["key"], safe="")
                 authority = asyncio.run(
@@ -191,7 +191,7 @@ class GatewayStandaloneDbcProcessTest(unittest.TestCase):
                     },
                 )["result"]["preview"]
                 self.assertEqual(preview["payload_hex"], "7B 00 C7 FF 00 00 87 00")
-                self.assertAlmostEqual(preview["values"]["VelE"], 1.23)
+                self.assertAlmostEqual(preview["values"]["Pitch_Angle"], 1.23)
                 self.assertEqual(
                     request_json(f"{base}/api/v1/status")["status"]["revision"],
                     revision,
@@ -221,7 +221,7 @@ class GatewayStandaloneDbcProcessTest(unittest.TestCase):
                     body = recv_exact(client, count * SINGLE_FRAME_SIZE)
                     for offset in range(0, len(body), SINGLE_FRAME_SIZE):
                         frame = body[offset : offset + SINGLE_FRAME_SIZE]
-                        if struct.unpack("<I", frame[:4])[0] & 0x1FFFFFFF == 0x0CFDA800:
+                        if struct.unpack("<I", frame[:4])[0] & 0x1FFFFFFF == 0x18F10000:
                             target_frame = frame
                             break
                 self.assertIsNotNone(target_frame)
@@ -457,7 +457,7 @@ class GatewayManagedOfflineCustomProcessTest(unittest.TestCase):
                 message = next(
                     item
                     for item in snapshot["console"]["messages"]
-                    if item["message"]["frame_id"] == 0x0CFDA800
+                    if item["message"]["frame_id"] == 0x18F10000
                 )
                 key = urllib.parse.quote(message["key"], safe="")
                 authority = request_json(
@@ -513,7 +513,7 @@ class GatewayManagedOfflineCustomProcessTest(unittest.TestCase):
                     body = recv_exact(client, frame_count * SINGLE_FRAME_SIZE)
                     for offset in range(0, len(body), SINGLE_FRAME_SIZE):
                         frame = body[offset : offset + SINGLE_FRAME_SIZE]
-                        if struct.unpack("<I", frame[:4])[0] & 0x1FFFFFFF == 0x0CFDA800:
+                        if struct.unpack("<I", frame[:4])[0] & 0x1FFFFFFF == 0x18F10000:
                             self.assertEqual(frame[8:16].hex(), "7b00c7ff00008700")
                             target_seen = True
                             break
@@ -561,7 +561,7 @@ class GatewayManagedOfflineCustomProcessTest(unittest.TestCase):
                     body = recv_exact(client, frame_count * SINGLE_FRAME_SIZE)
                     for offset in range(0, len(body), SINGLE_FRAME_SIZE):
                         frame = body[offset : offset + SINGLE_FRAME_SIZE]
-                        if struct.unpack("<I", frame[:4])[0] & 0x1FFFFFFF == 0x0CFDA800:
+                        if struct.unpack("<I", frame[:4])[0] & 0x1FFFFFFF == 0x18F10000:
                             self.assertEqual(frame[8:16].hex(), "7b00c7ff00008700")
                             target_seen = True
                             break

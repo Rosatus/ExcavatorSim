@@ -23,6 +23,8 @@ def dbc_channel(comment: object, source_name: str) -> CanChannel:
     normalized = comment.strip().lower() if isinstance(comment, str) else ""
     lowered_source = source_name.lower().replace(" ", "")
     evidence: set[str] = set()
+    if "channel=can1" in normalized:
+        evidence.add("can1")
     if "channel=can3" in normalized:
         evidence.add("can3")
     if "channel=can4" in normalized:
@@ -31,10 +33,12 @@ def dbc_channel(comment: object, source_name: str) -> CanChannel:
         raise ValueError(f"DBC message channel is unknown for {source_name!r}")
     if "can3" in lowered_source:
         evidence.add("can3")
+    if "can1" in lowered_source:
+        evidence.add("can1")
     if "can4" in lowered_source:
         evidence.add("can4")
     if len(evidence) != 1:
         raise ValueError(
             f"DBC message channel is missing or conflicting for {source_name!r}"
         )
-    return "ch3" if evidence.pop() == "can3" else "ch2"
+    return {"can1": "ch0", "can3": "ch3", "can4": "ch2"}[evidence.pop()]

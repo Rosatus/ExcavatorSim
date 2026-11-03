@@ -36,21 +36,18 @@ class RootPilotTest(unittest.TestCase):
         self.codec = protocol_codec("sy155w")
         self.profile = load_qml_profile("builtin:qml-sy155w-ground-truth")
 
-    def test_rt_baseline_messages_preserved_and_only_one_imu_added(self):
+    def test_standard_rt_assets_and_model_catalogs_match(self):
         import cantools
-
-        root = Path(__file__).resolve().parents[1] / "resources/dbc"
-        for channel in ("can3", "can4"):
-            reference = cantools.database.load_file(
-                root / "sy135c_rt_reference" / f"{channel}.sy135c_RT.dbc"
-            )
-            derived = cantools.database.load_file(root / "sy155w" / f"{channel}.sy155w.dbc")
-            self.assertEqual(len(derived.messages), len(reference.messages) + (channel == "can3"))
-            for message in reference.messages:
-                actual = derived.get_message_by_frame_id(message.frame_id)
-                self.assertEqual(actual.length, message.length)
-                self.assertEqual(actual.is_extended_frame, message.is_extended_frame)
-                self.assertEqual(str(actual.signals), str(message.signals))
+        root = Path(__file__).resolve().parents[1] / "resources/dbc/standard_rt"
+        for model in ("sy135", "sy155w"):
+            codec = protocol_codec(model)
+            self.assertEqual(len(codec.messages), 22)
+            for file in root.glob("*.dbc"):
+                reference = cantools.database.load_file(file)
+                for message in reference.messages:
+                    matches = [m for m in codec.messages.values() if m.frame_id == message.frame_id]
+                    self.assertTrue(matches)
+                    self.assertTrue(all(m.length == message.length for m in matches))
 
     def test_zero_angles_valid_and_signed_pitch_axis_order(self):
         self.assertEqual(encode_imu(self.codec, IMU_IDS["boom2"], (0, 0, 0)), bytes(8))
@@ -98,9 +95,9 @@ class RootPilotTest(unittest.TestCase):
         self.assertEqual(raw[31] & 15, 4)  # fixed RTK
         self.assertEqual(raw[32] >> 6, 1)  # safe
         cog = next(payload for can_id, payload, _ in capture.frames if can_id == COG_ID)
-        self.assertEqual(cog[1], 252)  # true north + six reserved ones
-        self.assertEqual(cog[6:], bytes((255, 200)))
-        heading = struct.unpack_from("<H", cog, 2)[0] * 0.0001 * 180 / math.pi
+        self.assertEqual(cog[1], 63)  # true north + six reserved ones
+        self.assertEqual(cog[6:], bytes((255, 50)))
+        heading = struct.unpack_from(">H", cog, 2)[0] * 0.0001 * 180 / math.pi
         self.assertLess(abs((heading - expected.wire_heading_deg + 180) % 360 - 180), 0.003)
 
     def test_gnss_big_endian_date_time_and_heading_wrap(self):

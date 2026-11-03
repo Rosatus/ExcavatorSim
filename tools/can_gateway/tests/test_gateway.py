@@ -407,7 +407,7 @@ class SimulationIdentityTest(unittest.TestCase):
                 sample = parse_packet(make_packet(100))
                 # Fail late, after the IMU/slew/travel frames have been prepared.
                 with (
-                    patch.object(gateway, "encode_godot_rtk", side_effect=failure("bad input")),
+                    patch.object(gateway, "encode_gnss", side_effect=failure("bad input")),
                     self.assertRaises(
                         gateway.TelemetryPreparationError
                         if failure in (KeyError, RuntimeError) else gateway.QmlMappingError
@@ -416,7 +416,7 @@ class SimulationIdentityTest(unittest.TestCase):
                     gateway.emit_frames([sink], scheduler, sample)
                 self.assertEqual(sink.frames, [])
                 gateway.emit_frames([sink], scheduler, sample)
-                self.assertEqual(len(sink.frames), 16)
+                self.assertEqual(len(sink.frames), 14)
 
     def test_slew_wrap_matches_circular_sensor_encoding(self) -> None:
         for degrees in (0.0, -0.001, -0.004, -0.01, 359.999, 360.0, 720.001):
@@ -426,7 +426,7 @@ class SimulationIdentityTest(unittest.TestCase):
                 gateway.emit_frames(
                     [sink],
                     gateway.FrameScheduler({"imu": 100, "slew": 100, "rtk": 100, "travel": 100}),
-                    sample,
+                    sample, model="sy205",
                 )
                 payload = next(data for can_id, data, _ in sink.frames if can_id == 0x18FFF000)
                 self.assertEqual(payload, encode_slew_frame(MachineState(sample).slew_degrees()))

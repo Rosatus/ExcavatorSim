@@ -21,15 +21,20 @@ retain their order, followed by the second boom quaternion/origin and the
 existing five-float tail. Other models retain v1/v2 compatibility. Switching
 to/from SY155W follows the same PC001 reconnect and state isolation policy.
 
-SY155W derives from the owner-specified `SY135C_RT/dbc/can3.sy135c_RT.dbc`
-and `can4.sy135c_RT.dbc` in GuideSystem. Byte-for-byte snapshots live under
-`resources/dbc/sy135c_rt_reference`; `generate_sy155w_dbc.py` preserves all their
-messages/signals and adds only the next attitude IMU, `0x18F40000` (second boom).
-The generated catalog is isolated under `resources/dbc/sy155w` with hash checks.
-IMUs use extended frames, DLC8, channel3: Roll/Pitch are signed little-endian
-int16 at0.01deg with zero offset; Yaw is unsigned at0.01deg. The receiver maps
-Roll unchanged and Pitch negated. Zero angles are valid. Circular angles wrap
-before encoding. Existing SY135/80U model protocols are unchanged.
+SY135 (135RT, including NEO) and SY155W now share the owner-supplied
+`resources/dbc/standard_rt/can1.standard_rt.dbc`, `can3.standard_rt.dbc`,
+and `can4.standard_rt.dbc` (2026-10-29). Files are retained byte-for-byte and
+SHA256-checked at startup. The supplied README is stored alongside them.
+The former generated `sy155w` catalog and `sy135c_rt_reference` snapshots are
+historical only; SY80U and legacy non-product model protocols are unchanged.
+
+IMUs use extended frames, DLC8, can3→ch3. Main body/boom/arm/bucket IMUs put
+signed Pitch at bit0 and signed Roll at bit16; second-boom `0x18F40000` puts
+Roll at bit0 and Pitch at bit16. All angles scale by0.01deg; signed R/P have
+zero offset, Yaw is unsigned, and zero angles are valid. DBC signal names own
+this difference: never use one raw slot order for all five sensors. Existing
+physical projection and parser-facing pitch negation remain; the final body
+pitch alone is additionally negated before encoding for both SY135 and SY155W.
 
 RT GNSS uses `0x09F80230` for computed equipment heading (radians, including at
 rest) and speed. `0x09F80530` carries the DBC's51-byte big-endian position payload
@@ -41,13 +46,13 @@ transport mapping. SocketCAN coalesces whole transfers; PC001 admits all eight
 fragments atomically. SocketCAN finishes a bounded eight-frame group once started
 (up to seven frames beyond the requested service budget), drops its remainder on
 congestion, and resumes with a new first fragment. Ordinary-frame budgets stay unchanged.
-The RT catalog has no slew/old A000..A900 frames, so SY155W emits neither. Native
-travel pressure output remains. No angular-rate/acceleration or RTCM correction
+The RT catalog has no slew/old A000..A900 frames, so SY135/SY155W emit neither. Travel pressure `0x256` is now encoded
+from CAN1 DBC on ch0; CAN3/CAN4 remain ch3/ch2. No angular-rate/acceleration or RTCM correction
 measurements are fabricated; those DBC entries remain available to the console.
 
 `--model sy155w` selects `builtin:qml-sy155w-ground-truth` and editable
-`config/calibration_sy155w.toml`. Its initial calibration copies SY135 and
-adds `imu_component.pitch_arm2` with the same initial offset as `pitch_boom`.
+`config/calibration_sy155w.toml`. Its calibration is the user-supplied `155wcalibration.toml` (2026-10-29),
+including `m_lFQ2=2.5294` and `pitch_arm2=0`.
 The loader also accepts the historical `pitch_boom2` spelling as an alias.
 This is a sender extension based on the requested SY135 convention; receiving
 software must recognize the extra IMU and two-boom chain. No receiver is modified.
@@ -111,8 +116,8 @@ headless（测试/CI）不自动 spawn，测试显式调 spawn_gateway()。
 选用 profile 匹配，旧文件缺少 `[machine]` 时继续由 profile 指定机型。
 新增 `length.m_lFQ2`、`imu_car.swing` 和 `imu_component.pitch_arm2`。
 旧 `pitch_boom2` 仍可读取；两个名称同时存在时必须相等。普通机型的第二段长度为 0。
-SY155W 尚无第二段实测长度，随包 `m_lFQ2 = 0` 明确作为迁移占位，不能表示无第二段；
-Gateway 从姿态计算角度，不使用该长度。将文件用于接收端几何计算前必须填写实测值。
+SY155W 已采用用户提供的标定文件，`m_lFQ2 = 2.5294`，替代之前的零值占位；
+Gateway 从姿态计算角度，不使用该长度。该参数不代表双节臂高程几何映射已经验证。
 `imu_car.swing` 被解析并保存；当前接收端补偿公式尚未验证，SY80U 非零值会明确拒绝加载，零值保持既有角度输出。
 传感器标定状态为元数据，不影响姿态投影，传感器协议仍由机型决定。
 

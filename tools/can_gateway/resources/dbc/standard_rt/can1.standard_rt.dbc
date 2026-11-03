@@ -1,0 +1,114 @@
+VERSION ""
+
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: PRESURE Controller DIGITAL_CYLINDER TRAVEL_HANDLE CONTROLLER PRESSURE_SENSOR
+
+
+BO_ 2566912256 MSG_18FFF900: 8 PRESURE
+ SG_ pressure : 0|16@1+ (1,0) [0|65535] "MPa"  Controller
+ SG_ Reserved : 16|48@1+ (1,0) [0|281474976710655] ""  Controller
+
+BO_ 2566912257 MSG_18FFF901: 8 PRESURE
+ SG_ pressure : 0|16@1+ (1,0) [0|65535] "MPa"  Controller
+ SG_ Reserved : 16|48@1+ (1,0) [0|281474976710655] ""  Controller
+
+BO_ 2566901761 MSG_DIGITAL_CYL_BOOM: 8 DIGITAL_CYLINDER
+ SG_ Position : 0|16@1+ (0.1,0) [0|6553.5] "mm"  Controller
+ SG_ Velocity : 16|16@1- (0.1,0) [-3276.8|3276.7] "mm/s"  Controller
+ SG_ State : 32|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Error : 40|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Limit : 48|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Counter : 56|8@1+ (1,0) [0|255] ""  Controller
+
+BO_ 2566901249 MSG_DIGITAL_CYL_ARM: 8 DIGITAL_CYLINDER
+ SG_ Position : 0|16@1+ (0.1,0) [0|6553.5] "mm"  Controller
+ SG_ Velocity : 16|16@1- (0.1,0) [-3276.8|3276.7] "mm/s"  Controller
+ SG_ State : 32|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Error : 40|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Limit : 48|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Counter : 56|8@1+ (1,0) [0|255] ""  Controller
+
+BO_ 2566901505 MSG_DIGITAL_CYL_BUCKET: 8 DIGITAL_CYLINDER
+ SG_ Position : 0|16@1+ (0.1,0) [0|6553.5] "mm"  Controller
+ SG_ Velocity : 16|16@1- (0.1,0) [-3276.8|3276.7] "mm/s"  Controller
+ SG_ State : 32|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Error : 40|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Limit : 48|8@1+ (1,0) [0|255] ""  Controller
+ SG_ Counter : 56|8@1+ (1,0) [0|255] ""  Controller
+
+BO_ 598 MSG_00000256: 8 TRAVEL_HANDLE
+ SG_ Left_Pilot_Pressure : 32|16@1+ (1,0) [0|50] "kg"  CONTROLLER
+ SG_ Right_Pilot_Pressure : 48|16@1+ (1,0) [0|50] "kg"  CONTROLLER
+
+BO_ 2561310720 MSG_18AA8000: 6 PRESSURE_SENSOR
+ SG_ Pressure_Big : 0|16@1+ (1,0) [0|65535] "MPa"  CONTROLLER
+ SG_ Pressure_Small : 32|16@1+ (1,0) [0|65535] "MPa"  CONTROLLER
+
+
+
+
+CM_ BO_ 2566912256 "channel=can1";
+CM_ SG_ 2566912256 Reserved "预留";
+CM_ SG_ 2566912256 pressure "压力值（uint16 小端，物理值=raw）";
+CM_ BO_ 2566912257 "channel=can1";
+CM_ SG_ 2566912257 Reserved "预留";
+CM_ SG_ 2566912257 pressure "压力值（uint16 小端，物理值=raw）";
+CM_ BO_ 2566901761 "channel=can1";
+CM_ SG_ 2566901761 Counter "报文计数器";
+CM_ SG_ 2566901761 Limit "限位状态";
+CM_ SG_ 2566901761 Error "错误码；非零表示无效";
+CM_ SG_ 2566901761 State "状态字；0x11 表示传感器故障态";
+CM_ SG_ 2566901761 Velocity "动臂数字油缸速度（raw×0.1 mm/s）";
+CM_ SG_ 2566901761 Position "动臂数字油缸位移（历史已验证协议；raw×0.1 mm）";
+CM_ BO_ 2566901249 "channel=can1";
+CM_ SG_ 2566901249 Counter "报文计数器";
+CM_ SG_ 2566901249 Limit "限位状态";
+CM_ SG_ 2566901249 Error "错误码；非零表示无效";
+CM_ SG_ 2566901249 State "状态字；0x11 表示传感器故障态";
+CM_ SG_ 2566901249 Velocity "斗杆数字油缸速度（raw×0.1 mm/s）";
+CM_ SG_ 2566901249 Position "斗杆数字油缸位移（历史已验证协议；raw×0.1 mm）";
+CM_ BO_ 2566901505 "channel=can1";
+CM_ SG_ 2566901505 Counter "报文计数器";
+CM_ SG_ 2566901505 Limit "限位状态";
+CM_ SG_ 2566901505 Error "错误码；非零表示无效";
+CM_ SG_ 2566901505 State "状态字；0x11 表示传感器故障态";
+CM_ SG_ 2566901505 Velocity "铲斗数字油缸速度（raw×0.1 mm/s）";
+CM_ SG_ 2566901505 Position "铲斗数字油缸位移（历史已验证协议；raw×0.1 mm）";
+CM_ BO_ 598 "channel=can1;common sensor input";
+CM_ SG_ 598 Right_Pilot_Pressure "行走右先导压力";
+CM_ SG_ 598 Left_Pilot_Pressure "行走左先导压力";
+CM_ BO_ 2561310720 "channel=can1;common sensor input";
+CM_ SG_ 2561310720 Pressure_Small "合并压力帧小腔压力";
+CM_ SG_ 2561310720 Pressure_Big "合并压力帧大腔压力";

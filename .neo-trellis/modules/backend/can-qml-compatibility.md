@@ -40,21 +40,21 @@ path.
 - SY155W uses model ID 3 and CTN1 v3 (204 bytes), appending boom2 after the
   five existing pose records and before the unchanged scalar tail. Versions
   1/2 retain their 176-byte layout; v3 requires model 3 and vice versa.
-  Its isolated DBC derives from owner-specified SY135C_RT can3/can4 snapshots.
-  Body/boom/arm/bucket IDs are 18F00000/18F10000/18F20000/18F30000; extra
-  boom2 is18F40000. Signed LE Roll/Pitch at0.01deg, unsigned Yaw, zero offset,
-  valid zero readings, channel3/DLC8. Parser negates Pitch only. Second-boom
-  pitch is cumulative boom+fold; arm is relative to boom2. Circular angles wrap.
-  GNSS09F80230 gives equipment heading in radians and speed;09F80530 uses
-  eight classic-CAN fragments1..8 carrying51 BE bytes in a virtual64-byte DBC
-  buffer. First header01/33, last fourFF padding, no transfer-ID bits. can4 maps
-  to ch2. No old slew/A000..A900 output for155W. SocketCAN coalesces whole
-  transfers and drops unsent remainder on congestion; PC001 queues whole groups.
-  Zero/calibration conventions retain the requested135 physical mapping while
-  RT DBC owns bytes. Other model bytes remain unchanged.
-  The default neutral XTR13/GB12 tip ray defines bucket alignment; independent
-  attachment articulation is outside this protocol. Receiver implementation
-  of the extra IMU is required; sender tests do not imply receiver GUI acceptance.
+  The former generated SY155W-only RT DBC contract is superseded by
+  the user-requested standard_rt migration (2026-10-29); old snapshots remain
+  provenance. SY135/135RT and SY155W now load the same byte-exact three-file
+  standard_rt catalog. See [CAN gateway](../can-gateway.md#standard_rt-dbc-migration).
+  Body/boom/arm/bucket IDs are 18F00000/18F10000/18F20000/18F30000; SY155W
+  additionally emits boom2 at18F40000. Main four: Pitch bit0/Roll bit16;
+  boom2: Roll bit0/Pitch bit16. Signed LE R/P at0.01deg, unsigned Yaw, zero offset,
+  valid zero readings, channel3/DLC8. Physical projection retains parser-facing
+  pitch inversion and the requested additional body-only wire sign inversion.
+  GNSS09F80230 carries heading in radians and speed;09F80530 uses eight classic
+  CAN fragments1..8 carrying51 BE bytes from a virtual64-byte DBC buffer.
+  Header01/33, last fourFF padding, no transfer-ID bits; CAN4→ch2.
+  Both models omit old slew/A000..A900. Travel0x256 uses CAN1 DBC→ch0.
+  SY80U and non-product legacy protocols remain unchanged. Tests validate
+  sender bytes/pose, not receiver GUI acceptance or physical geometry agreement.
 - SY135 NEO is a visual variant: Godot publishes it as wire model 1 (SY135),
   using the existing SY135 profile and DBC. SY135/NEO switches must preserve
   the gateway model, PC001 socket and completed handshake.

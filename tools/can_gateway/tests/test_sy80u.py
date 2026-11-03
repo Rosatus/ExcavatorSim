@@ -256,7 +256,7 @@ class ModelSwitchProcessTest(unittest.TestCase):
     def test_managed_135_80_135_reconnects_and_changes_wire_and_console(self):
         self._check_switch(True)
 
-    def test_switch_back_restores_legacy_135_mapping(self):
+    def test_switch_back_restores_standard_rt_135_mapping(self):
         self._check_switch(False)
 
     def _check_switch(self, compatibility):
@@ -358,7 +358,7 @@ class ModelSwitchProcessTest(unittest.TestCase):
                             gnss_parts = []
                             received = 0
                             while received < (
-                                15 if model == "sy155w" else (16 if model == "sy135" else 17)
+                                15 if model == "sy155w" else (14 if model == "sy135" else 17)
                             ):
                                 count = struct.unpack("<H", recv_exact(peer, 2))[0]
                                 raw = recv_exact(peer, count * 20)
@@ -373,7 +373,7 @@ class ModelSwitchProcessTest(unittest.TestCase):
                                     ]
                                     if can_id & 0x1FFFFFFF == 0x09F80530:
                                         gnss_parts.append(raw[offset + 8 : offset + 8 + length])
-                            if model != "sy155w":
+                            if model == "sy80u":
                                 self.assertEqual(
                                     len(frames[0x18FFF000]), 2 if model == "sy80u" else 8
                                 )
@@ -388,15 +388,15 @@ class ModelSwitchProcessTest(unittest.TestCase):
                             self.assertEqual(0x18FF3E00 in frames, model == "sy80u")
                             self.assertEqual(0x18F40000 in frames, model == "sy155w")
                             if index == 0:
-                                initial_135_imu = frames[0x18FF3B00]
+                                initial_135_imu = frames[0x18F10000]
                             elif model == "sy135":
-                                self.assertEqual(frames[0x18FF3B00], initial_135_imu)
+                                self.assertEqual(frames[0x18F10000], initial_135_imu)
                             snapshot = request_json(base + "/api/v1/can-console")["console"]
                             row = next(
                                 row
                                 for row in snapshot["messages"]
                                 if row["message"]["frame_id"]
-                                == (0x18F00000 if model == "sy155w" else 0x18FF3A00)
+                                == (0x18FF3A00 if model == "sy80u" else 0x18F00000)
                             )
                             pitch = next(
                                 signal
@@ -404,7 +404,7 @@ class ModelSwitchProcessTest(unittest.TestCase):
                                 if signal["name"] == "Pitch_Angle"
                             )
                             self.assertEqual(
-                                pitch["offset"], 0 if model in ("sy80u", "sy155w") else -180
+                                pitch["offset"], 0
                             )
                             self.assertTrue(
                                 request_json(base + "/api/v1/status")["status"]["pc001_handshake"]

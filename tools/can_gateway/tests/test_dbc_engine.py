@@ -80,7 +80,7 @@ class FakeRtkState:
 class ProtocolCodecTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.codec = load_protocol_codec(RESOURCE_DBC)
+        cls.codec = load_protocol_codec(RESOURCE_DBC, model="sy205")
 
     def test_bundled_hashes_and_message_count_are_bound(self) -> None:
         for name, expected in PROTOCOL_DBC_HASHES.items():

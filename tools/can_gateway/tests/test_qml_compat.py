@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import struct
 import sys
 import tempfile
 import tomllib
@@ -17,7 +18,7 @@ if str(TOOLS_DIR) not in sys.path:
 
 from calibration import sensor2ang_from_reported  # noqa: E402
 from conventions import BodyPose, TelemetrySample, basis_forward_from_quat  # noqa: E402
-from encoders.ruifen_imu import RUFINEN_IDS, reported_rpy  # noqa: E402
+from rootpilot import IMU_IDS, COG_ID, GNSS_ID
 from encoders.sinan_rtk import RTK_IDS_ORDERED, decode_heading, decode_status  # noqa: E402
 from gateway import FrameScheduler, emit_frames  # noqa: E402
 from gateway import main as gateway_main  # noqa: E402
@@ -376,16 +377,20 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
         channels = {can_id: channel for can_id, _payload, channel in sink.frames}
 
         decoded_rpy = {}
-        for link, can_id in RUFINEN_IDS.items():
-            actual_rpy = reported_rpy(frames[can_id])
+        for link in ("body", "boom", "arm", "bucket"):
+            can_id = IMU_IDS[link]
+            p, r, y = struct.unpack("<hhH", frames[can_id][:6])
+            actual_rpy = (r / 100, -p / 100, y / 100)
             self.assertEqual(channels[can_id], "ch3")
             decoded_rpy[link] = actual_rpy
-            for actual, wanted in zip(actual_rpy, expected.imu_rpy_deg[link], strict=True):
+            roll, pitch, yaw = expected.imu_rpy_deg[link]
+            expected_rpy = (roll, -pitch if link == "body" else pitch, yaw)
+            for actual, wanted in zip(actual_rpy, expected_rpy, strict=True):
                 self.assertAlmostEqual(actual, wanted, delta=0.011)
 
         calibration = self.profile.calibration
         decoded_qml_joints = sensor2ang_from_reported(
-            decoded_rpy["body"][1] + calibration.roll_error_IMU_Car,
+            -decoded_rpy["body"][1] + calibration.roll_error_IMU_Car,
             decoded_rpy["boom"][1],
             decoded_rpy["arm"][1],
             decoded_rpy["bucket"][1],
@@ -398,15 +403,14 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
         ):
             self.assertAlmostEqual(actual, wanted, delta=0.04)
 
-        self.assertEqual(decode_status(frames[RTK_IDS_ORDERED[1]])["satelliteStatus"], 4)
-        self.assertTrue(all(channels[can_id] == "ch2" for can_id in RTK_IDS_ORDERED))
-        self.assertEqual(channels[0x18FFF000], "ch3")
+        parts = [payload for can_id, payload, _ in sink.frames if can_id == GNSS_ID]
+        raw = parts[0][2:] + b"".join(p[1:] for p in parts[1:7]) + parts[7][1:4]
+        self.assertEqual(raw[31] & 15, 4)
+        self.assertTrue(all(channels[i] == "ch2" for i in (COG_ID, GNSS_ID)))
+        self.assertNotIn(0x18FFF000, channels)
         self.assertEqual(channels[0x256], "ch0")
-        self.assertAlmostEqual(
-            decode_heading(frames[RTK_IDS_ORDERED[9]]),
-            expected.wire_heading_deg,
-            delta=0.011,
-        )
+        heading = struct.unpack_from(">H", frames[COG_ID], 2)[0] * 0.0001 * 180 / math.pi
+        self.assertAlmostEqual(heading, expected.wire_heading_deg, delta=0.003)
 
     def test_mapping_error_emits_no_partial_frame_family(self) -> None:
         sample = make_sample()
@@ -429,7 +433,7 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
         baseline = mapper._previous_main_enu_m
         sink.frames.clear()
         with (
-            patch("gateway.encode_godot_rtk", side_effect=OverflowError("invalid RTK")),
+            patch("gateway.encode_gnss", side_effect=OverflowError("invalid RTK")),
             self.assertRaises(QmlMappingError),
         ):
             emit_frames([sink], scheduler, make_sample(tick_ms=1100), qml_mapper=mapper)
@@ -437,7 +441,7 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
         self.assertEqual(mapper._previous_tick_ms, 1000)
         self.assertEqual(mapper._previous_main_enu_m, baseline)
         emit_frames([sink], scheduler, make_sample(tick_ms=1100), qml_mapper=mapper)
-        self.assertEqual(len(sink.frames), 16)
+        self.assertEqual(len(sink.frames), 14)
 
     def test_scaled_quaternions_keep_existing_normalization_behavior(self) -> None:
         from conventions import PACKET_STRUCT, parse_packet
@@ -454,7 +458,7 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
         sink = _CollectingSink()
         emit_frames([sink], FrameScheduler({"imu": 100, "slew": 100, "rtk": 100, "travel": 100}),
                     parsed, qml_mapper=QmlCanMapper(self.profile))
-        self.assertEqual(len(sink.frames), 16)
+        self.assertEqual(len(sink.frames), 14)
 
     def test_non_finite_origin_is_rejected_before_any_frame_is_sent(self) -> None:
         sample = make_sample()
@@ -479,7 +483,7 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
         with self.assertRaisesRegex(QmlMappingError, "increasing telemetry ticks"):
             mapper.project(make_sample(boom_world_deg=40.0))
 
-    def test_profile_a800_velocity_uses_approved_dbc_little_endian(self) -> None:
+    def test_profile_cog_speed_uses_standard_rt_dbc_big_endian(self) -> None:
         mapper = QmlCanMapper(self.profile)
         scheduler = FrameScheduler({"imu": 100.0, "slew": 100.0, "rtk": 10.0, "travel": 10.0})
         sink = _CollectingSink()
@@ -498,13 +502,9 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
         payload = next(
             payload
             for can_id, payload, channel in sink.frames
-            if can_id == RTK_IDS_ORDERED[8] and channel == "ch2"
+            if can_id == COG_ID and channel == "ch2"
         )
-        reference_values = tuple(
-            int.from_bytes(payload[index : index + 2], "little", signed=True) * 0.01
-            for index in range(0, 8, 2)
-        )
-        self.assertEqual(reference_values, (10.0, 0.0, 0.0, 10.0))
+        self.assertEqual(struct.unpack_from(">H", payload, 4)[0] * 0.01, 10.0)
 
     def test_cli_rejects_missing_profile_before_transport_setup(self) -> None:
         result = gateway_main(["--compat-profile", "missing-profile.toml"])

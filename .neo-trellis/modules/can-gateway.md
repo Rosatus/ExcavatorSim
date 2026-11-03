@@ -4,11 +4,34 @@ Observed implementation: `tools/can_gateway/calibration.py` parses GuideSystem c
 
 - Canonical extra sensor field is `imu_component.pitch_arm2`; legacy `pitch_boom2` is accepted, conflicting values rejected. Internal telemetry still calls this link `boom2`.
 - Optional machine declaration must match SY135=1, SY80U=2, SY155W=3. Legacy files without it remain supported.
-- `m_lFQ2` is nonnegative metadata; projection derives angles from telemetry, not this length. Shipped SY155W zero is an explicitly unknown-length placeholder, not measured geometry.
+- `m_lFQ2` is nonnegative metadata; projection derives angles from telemetry, not this length. The former shipped SY155W zero placeholder is superseded by the user-supplied `155wcalibration.toml` (2026-10-29), with `m_lFQ2 = 2.5294`. This supplied value does not establish a verified two-boom geometry mapping for elevation guidance.
 - Swing offset and sensor calibration flags are parsed. Nonzero SY80U swing is rejected pending a verified receiver compensation formula; do not invent an additive correction.
 - GO is antenna to slew center; OC is slew center to boom pivot. Historical assets/calibration is not the current schema authority.
 
 Evidence: tests/test_qml_compat.py, tests/test_sy155w.py, tests/test_sy80u.py under tools/can_gateway; complete unittest discovery passes with cantools and platformdirs installed.
+
+Confirmed requirement: when assembling CAN frames, negate the final body IMU pitch for 135RT (`sy135`) and SY155W only, after calibration/projection and before wire encoding. Keep roll/yaw, component IMUs, SY80U, and internal pose/elevation projection unchanged. Implemented in `gateway._prepare_frames`; wire tests cover positive/negative tilt and the legacy SY135 path. Older receiver chain oracles must undo this body-only wire sign before reconstructing the internal pose.
+
+## standard_rt DBC migration
+
+Confirmed requirement (2026-10-29): SY135/135RT and SY155W use the supplied
+`resources/dbc/standard_rt/{can1,can3,can4}.standard_rt.dbc` byte-for-byte.
+The adjacent README records supplier scope and missing sensor messages.
+Observed: `STANDARD_RT_DBC_HASHES` binds the three assets; console and protocol
+resolve the same directory. SY80U and legacy non-product codecs retain their assets.
+The former generated SY155W catalog is superseded for active loading and retained
+only as historical provenance.
+
+Main four IMUs put Pitch at bit0, Roll at bit16; boom2 reverses those positions.
+Do not assume identical raw slot order. Physical/calibration projection is unchanged,
+including the requested final body pitch negation. GNSS bitfields follow the supplied
+DBC; its 64-byte virtual position buffer still emits eight DLC8 fragments (51 bytes).
+CAN1→ch0, CAN3→ch3, CAN4→ch2. Travel 0x256 is DBC-encoded. Neither model emits
+old Ruifen/A000..A900 or slew frames because standard_rt defines no slew message.
+Rate/acceleration, cylinder and pressure measurements are not fabricated.
+CAN1/CAN3 contain duplicate cylinder IDs; the catalog preserves both definitions,
+while the existing console exposes one canonical row per ID and custom scheduling
+rejects simultaneous duplicate-ID writers. They are not simulation-driven frames.
 
 ## Elevation guidance
 

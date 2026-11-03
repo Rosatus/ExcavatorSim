@@ -6,6 +6,7 @@ import itertools
 import json
 import math
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -45,8 +46,10 @@ def decode_chain(frames, calibration):
         i: tuple(x * 0.01 for x in struct.unpack("<hhH", frames[i][0][:6]))
         for i in (0x18F00000, 0x18F10000, 0x18F40000, 0x18F20000, 0x18F30000)
     }
+    slots = {i: ((v[1], v[0], v[2]) if i != 0x18F40000 else v) for i, v in slots.items()}
     c = calibration
-    body_pitch = -slots[0x18F00000][1] + c.roll_error_IMU_Car
+    # Undo the body-only wire sign convention before reconstructing the chain.
+    body_pitch = slots[0x18F00000][1] + c.roll_error_IMU_Car
     boom = slots[0x18F10000][1] + c.pitch_error_IMU_Boom - body_pitch
     second_absolute = slots[0x18F40000][1] + c.pitch_error_IMU_Boom2 - body_pitch
     arm = (
@@ -87,12 +90,14 @@ class Sy155CanTest(unittest.TestCase):
             for value, message in ((None, "requires"), ("nan", "finite"), ("true", "numeric")):
                 replacement = "" if value is None else f"pitch_arm2 = {value}"
                 path.write_text(
-                    original.replace("pitch_arm2 = 0.4713", replacement), encoding="utf-8-sig"
+                    re.sub(r"(?m)^pitch_arm2\s*=.*$", replacement, original), encoding="utf-8-sig"
                 )
                 with self.assertRaisesRegex(QmlProfileError, message):
                     load_qml_profile("builtin:qml-sy155w-ground-truth", path)
             path.write_text(
-                original.replace("pitch_arm2 = 0.4713", "pitch_arm2 = 2.4713"),
+                re.sub(r"(?m)^pitch_arm2\s*=.*$",
+                       f"pitch_arm2 = {self.profile.calibration.pitch_error_IMU_Boom2 + 2}",
+                       original),
                 encoding="utf-8-sig",
             )
             edited = load_qml_profile("builtin:qml-sy155w-ground-truth", path)
@@ -136,7 +141,8 @@ class Sy155CanTest(unittest.TestCase):
                 self.assert_pose(articulated_sample(joints=pose, body=body))
 
     def test_wrapped_pitch_boundary_is_exact(self):
-        for boom in (-179.5287, 180.4713, -179.5327):
+        offset = self.profile.calibration.pitch_error_IMU_Boom
+        for boom in (offset - 180, offset + 180, offset - 180.004):
             capture = Capture()
             emit_frames(
                 [capture],
@@ -145,7 +151,7 @@ class Sy155CanTest(unittest.TestCase):
                 model="sy155w",
                 qml_mapper=QmlCanMapper(self.profile),
             )
-            self.assertEqual(struct.unpack_from("<h", capture.frames[0x18F10000][0], 2)[0], -18000)
+            self.assertEqual(struct.unpack_from("<h", capture.frames[0x18F10000][0], 0)[0], -18000)
 
     def test_packet_version_and_bad_shapes(self):
         raw = packet(articulated_sample())
@@ -200,7 +206,8 @@ class Sy155CanTest(unittest.TestCase):
                 "Reserved_2": 0.0,
             },
         )
-        self.assertEqual(actual, expected)
+        self.assertEqual(actual[:4], expected[2:4] + expected[:2])
+        self.assertEqual(actual[4:], expected[4:])
 
     @unittest.skipUnless(os.environ.get("CAN_POSE_CAPTURE_155"), "requires real Godot capture")
     def test_real_post_step_capture(self):
