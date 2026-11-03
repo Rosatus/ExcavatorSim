@@ -222,6 +222,17 @@ pixi run python backend/scripts/sync_sy205_joint_contract.py [--check]
 
 ## 4. Validation / Error Matrix
 
+SY135NEO slew-height correction (user requirement, 2026-11-03): retain the
+imported upper_structure_link local Y (0.921546 m), as before commit 60fc6d6.
+Sharing SY135 physics does not imply identical mesh assembly offsets: replacing
+this height with SY135's 0.4165 m lowers the upper mesh into the undercarriage.
+MotionPresentation preserves that imported Y while retaining the other shared
+pivot alignment. Visual descendants and visual soil/contact queries inherit
+the restored height; the shared physics rig remains unchanged. Evidence:
+sy135neo_visual_manifest.json frame contract and sy135_physics_rig.json upper
+rest transform. The earlier claim that all visual/control teeth coincide under
+the full pivot override is superseded for this requested visual offset.
+
 ### Automatic local-axis work (observed, 2026-10-22)
 
 `SurfaceJobExecutor` now owns bounded local-axis commands while active:
