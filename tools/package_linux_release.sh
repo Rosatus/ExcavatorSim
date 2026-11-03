@@ -23,12 +23,16 @@ cp -a "$source_dir/." "$package_dir/"
 find "$package_dir" -type d -exec chmod 0755 {} +
 find "$package_dir" -type f -exec chmod 0644 {} +
 chmod 0755 \
-    "$package_dir/ExcavatorSim.sh" \
     "$package_dir/ExcavatorSim.x86_64" \
     "$package_dir/can_gateway/gateway" \
     "$package_dir/can_gateway/can0-setup-helper" \
     "$package_dir/can_gateway/install_can0_helper.sh" \
     "$package_dir/can_gateway/uninstall_can0_helper.sh"
+
+# Godot omits this optional launcher when export_console_wrapper is disabled.
+if [ -f "$package_dir/ExcavatorSim.sh" ]; then
+    chmod 0755 "$package_dir/ExcavatorSim.sh"
+fi
 
 tar --sort=name --owner=0 --group=0 --numeric-owner \
     -czf "$output_path" -C "$temporary" ExcavatorSim

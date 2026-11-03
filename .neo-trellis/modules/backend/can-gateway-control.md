@@ -375,6 +375,11 @@ tools/build_release_dist.ps1
   changed or absent layouts cannot silently inherit stale values.
 - Production Web assets are built from `tools/can_gateway/web` into
   `resources/web`; packaged artifacts include those assets plus both approved DBC files.
+- Observed release packaging correction: `debug/export_console_wrapper=0` in the
+  Linux Godot preset omits `ExcavatorSim.sh`. `tools/package_linux_release.sh`
+  must set launcher permissions only when that optional file exists; the required
+  simulator entry point is `ExcavatorSim.x86_64`. Requiring the wrapper caused
+  archive creation to fail after successful exports and template canaries.
 
 ### 4. Validation & Error Matrix
 
