@@ -105,6 +105,15 @@ The project baseline is a 1920x1080 viewport with responsive `canvas_items` /
 that the project baseline changed; verify the persisted settings with
 `project_manage(settings_get)` after the editor has reloaded the project.
 
+## Development gateway interpreter
+
+The development CAN launcher resolves the checkout's `.pixi/envs/gateway`
+interpreter, then `.pixi/envs/default`, when `python_command` remains `python`.
+Explicit overrides and bundled executables retain precedence. Evidence: a bare
+PATH Python lacked `platformdirs` and exited before heartbeat despite a free
+TCP port; both project environments could load the gateway. A pre-heartbeat
+exit is therefore not sufficient evidence of a port conflict.
+
 ## Wrong vs Correct
 
 ### Wrong

@@ -34,7 +34,12 @@ func _run() -> void:
 		"res://../../.pixi/envs/gateway/python.exe"
 	)
 	if OS.get_name() == "Windows" and FileAccess.file_exists(gateway_python):
+		var dev_script := ProjectSettings.globalize_path("res://../../tools/can_gateway/gateway.py").simplify_path()
+		_check(bridge.call("_resolve_gateway_python", dev_script) == gateway_python.simplify_path(),
+			"default development launcher resolves the gateway Pixi interpreter")
 		bridge.python_command = gateway_python
+		_check(bridge.call("_resolve_gateway_python", dev_script) == gateway_python,
+			"explicit gateway interpreter override is preserved")
 	# Avoid colliding with a running packaged product on the production ports.
 	bridge.remote_port = TEST_GATEWAY_PORT
 	var existing_ack := bridge.get("_ack") as PacketPeerUDP

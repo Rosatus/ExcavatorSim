@@ -373,9 +373,26 @@ func _resolve_gateway_command() -> PackedStringArray:
 	var script := _resolve_gateway_script()
 	if script.is_empty():
 		return PackedStringArray()
-	var script_argv := PackedStringArray([python_command, script])
+	var script_argv := PackedStringArray([_resolve_gateway_python(script), script])
 	script_argv.append_array(_gateway_arguments())
 	return _with_compatibility_args(script_argv)
+
+
+func _resolve_gateway_python(script: String) -> String:
+	# The editor may inherit a bare system Python without gateway dependencies.
+	# Use the checkout's declared environment only for its development script;
+	# explicit interpreter overrides and shipped launchers retain precedence.
+	if python_command != "python":
+		return python_command
+	var repo := ProjectSettings.globalize_path("res://../..").simplify_path()
+	if script != repo.path_join("tools/can_gateway/gateway.py"):
+		return python_command
+	var executable := "python.exe" if OS.get_name() == "Windows" else "bin/python"
+	for environment in ["gateway", "default"]:
+		var candidate := repo.path_join(".pixi/envs/%s/%s" % [environment, executable])
+		if FileAccess.file_exists(candidate):
+			return candidate
+	return python_command
 
 
 func _gateway_arguments() -> PackedStringArray:
