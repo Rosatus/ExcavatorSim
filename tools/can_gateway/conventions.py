@@ -151,7 +151,8 @@ class MachineState:
         return encoded[0], encoded[1], encoded[2]
 
     def slew_degrees(self) -> float:
-        deg = math.degrees(self.sample.swing_rad) % 360.0
+        # 0x18FFF000 increases clockwise; Godot relative +Y turns left.
+        deg = -math.degrees(self.sample.swing_rad) % 360.0
         return deg
 
     def travel_pressures(self) -> tuple[int, int]:

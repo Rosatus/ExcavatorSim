@@ -76,6 +76,18 @@ class Capture:
 
 
 class Sy80PoseTest(unittest.TestCase):
+    def test_slew_wire_increases_clockwise(self):
+        profile = load_qml_profile("builtin:qml-sy80u-ground-truth")
+        for degrees, expected in ((90, b"\x00\xc0"), (-90, b"\x00\x40"), (0, b"\x00\x00")):
+            with self.subTest(degrees=degrees):
+                capture = Capture()
+                emit_frames(
+                    [capture], FrameScheduler(dict.fromkeys(("imu", "slew", "travel", "rtk"), 50)),
+                    replace(sample(), swing_rad=math.radians(degrees)),
+                    model="sy80u", qml_mapper=QmlCanMapper(profile),
+                )
+                self.assertEqual(capture.frames[0x18FFF000][0], expected)
+
     def test_swing_calibration_zero_offset_is_applied(self):
         profile = load_qml_profile("builtin:qml-sy80u-ground-truth")
         self.assertAlmostEqual(profile.calibration.swing_error_IMU_Car, 0.0)

@@ -1,5 +1,14 @@
 # CAN gateway calibration
 
+Confirmed requirement (2026-11-04): reverse simulation-driven `0x18FFF000`
+ROTATE output uniformly: `(-degrees(swing_rad)) % 360`, clockwise/right
+positive. This supersedes the previous direct Godot +Y angle mapping.
+`MachineState.slew_degrees` owns the conversion; wire codecs and console
+custom ROTATE values remain literal DBC values. IMU/GNSS headings are unchanged;
+SY135/NEO and SY155W still omit this frame under standard_rt. Evidence:
+`test_slew_wire_increases_clockwise` in test_gateway.py and test_sy80u.py
+asserts independent golden payloads for both directions and zero.
+
 Observed implementation: `tools/can_gateway/calibration.py` parses GuideSystem calibration; `qml_profile.py` selects editable per-model config at startup. See `tools/can_gateway/README.md` for migration rules.
 
 - Canonical extra sensor field is `imu_component.pitch_arm2`; legacy `pitch_boom2` is accepted, conflicting values rejected. Internal telemetry still calls this link `boom2`.
