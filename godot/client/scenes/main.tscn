@@ -291,7 +291,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.891221, 0.87557584, 0)
 
 [node name="MotionClient" type="Node" parent="." unique_id=358783374]
 script = ExtResource("2_motion_client")
-desired_model_id = "sy135"
+desired_model_id = "sy135neo"
 lifecycle_input_enabled = false
 
 [node name="ProductSession" type="Node" parent="." unique_id=498572130]

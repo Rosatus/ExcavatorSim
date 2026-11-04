@@ -2,6 +2,11 @@
 
 ## Current product contract (2026-09-09)
 
+Startup model (confirmed 2026-11-03): the product main scene defaults to
+`sy135neo`. `main_map.gd` still applies a nonempty `MapCatalog.retained_model_id`
+when reloading/switching maps, preserving the operator's current model within
+the session. Low-level standalone MotionClient defaults are not product entry defaults.
+
 `MotionOperatorUI` owns the product entry point: deferred local start after model initialization, a hidden menu on entry and no blocking onboarding. Low-level `ProductSession.request_reset()` still returns stopped; confirmed product UI reset resumes gameplay. F6/F7 have no product UI handler or buttons.
 
 Esc / gamepad Start toggles the menu. The UI processes while SceneTree is paused, clears camera drag and blocks camera input, clears MotionClient focus before pausing, and requests local lifecycle pause. Closing restores only lifecycle/tree pause changes owned by the menu. Existing neutral arming remains authoritative. B cancels a confirmation before closing the menu. Destructive model/reset actions require confirmation, with cancel focused initially.
