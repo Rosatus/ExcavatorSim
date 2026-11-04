@@ -102,8 +102,8 @@
     {
       "source_path": "C:/code/x86-linux-debug/database/calibration.toml",
       "destination_path": "tools/can_gateway/config/calibration_sy80u.toml",
-      "byte_size": 1676,
-      "sha256": "8d51ad18169367023884500e6ed8141335afecb60869e6c2fd45bedf763c2749",
+      "byte_size": 1760,
+      "sha256": "d03bb90d3125eefddd916e670403e3d2a04ded511452fd5f86d12f9bb66a95ec",
       "hash_mode": "raw",
       "relationship": "sy80u-reference-protocol-and-runtime-calibration",
       "imported_at": "2026-09-28"
