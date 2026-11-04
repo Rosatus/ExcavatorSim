@@ -992,14 +992,18 @@ class OperatorDbcRuntime:
         self.scheduler.replace(entries)
 
 
+def model_dbc_subdir(model: str) -> str:
+    """Shared catalog selection for protocol output and the operator console."""
+    if model in ("sy135", "sy155w"):
+        return "standard_rt"
+    return "sy80u" if model == "sy80u" else "legacy"
+
+
 def load_protocol_codec(bundled_root: Path, model: str = "sy135") -> DbcCodec:
     """Load only the approved bundled files and reject any protocol drift."""
     hashes = {"sy80u": SY80U_DBC_HASHES, "sy135": STANDARD_RT_DBC_HASHES,
               "sy155w": STANDARD_RT_DBC_HASHES}.get(model, PROTOCOL_DBC_HASHES)
-    if model in ("sy135", "sy155w"):
-        bundled_root = bundled_root / "standard_rt"
-    elif model == "sy80u":
-        bundled_root = bundled_root / model
+    bundled_root = bundled_root / model_dbc_subdir(model)
     for name, expected_hash in hashes.items():
         path = bundled_root / name
         try:

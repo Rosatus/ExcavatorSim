@@ -32,7 +32,8 @@ from encoders.ruifen_imu import encode_ruifen_frame  # noqa: E402
 from encoders.sinan_rtk import build_rtk_frames, encode_velocity_frame  # noqa: E402
 from sinks import CAN_FRAME_STRUCT, pack_can_frame  # noqa: E402
 
-RESOURCE_DBC = TOOLS_DIR / "resources" / "dbc"
+DBC_ROOT = TOOLS_DIR / "resources" / "dbc"
+RESOURCE_DBC = DBC_ROOT / "legacy"
 
 SYNTHETIC_DBC = """VERSION "test"
 
@@ -80,7 +81,7 @@ class FakeRtkState:
 class ProtocolCodecTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.codec = load_protocol_codec(RESOURCE_DBC, model="sy205")
+        cls.codec = load_protocol_codec(DBC_ROOT, model="sy205")
 
     def test_bundled_hashes_and_message_count_are_bound(self) -> None:
         for name, expected in PROTOCOL_DBC_HASHES.items():

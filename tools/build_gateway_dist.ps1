@@ -285,7 +285,7 @@ try {
             "--skip-web-build", "--dist-dir", $windowsStage
         ) -Name "Build Windows Gateway"
         Assert-PackageLayout -PackageRoot $windowsStage `
-            -RequiredFiles @("gateway.exe", "dbc/can3.sy135c.dbc", "dbc/can4.sy135c.dbc") `
+            -RequiredFiles @("gateway.exe", "dbc/legacy/can3.sy135c.dbc", "dbc/legacy/can4.sy135c.dbc") `
             -AllowedFiles @("gateway.exe", "build-manifest.json")
         if (-not $SkipSmoke) {
             Invoke-NativeChecked -FilePath "python" -Arguments @(
@@ -324,7 +324,7 @@ cd '$wslRepoRoot/tools/can_gateway'
         Assert-PackageLayout -PackageRoot $linuxStage `
             -RequiredFiles @(
                 "gateway", "can0-setup-helper", "install_can0_helper.sh",
-                "uninstall_can0_helper.sh", "dbc/can3.sy135c.dbc", "dbc/can4.sy135c.dbc"
+                "uninstall_can0_helper.sh", "dbc/legacy/can3.sy135c.dbc", "dbc/legacy/can4.sy135c.dbc"
             ) `
             -AllowedFiles @(
                 "gateway", "can0-setup-helper", "install_can0_helper.sh",

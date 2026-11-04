@@ -47,7 +47,7 @@
   "user_supplied_assets": [
     {
       "source_path": "E:/projects/temp/GuideSystem/GuideSystem/services/can/dbc/can3.sy135c.dbc",
-      "destination_path": "tools/can_gateway/resources/dbc/can3.sy135c.dbc",
+      "destination_path": "tools/can_gateway/resources/dbc/legacy/can3.sy135c.dbc",
       "byte_size": 10236,
       "sha256": "dc48542fda0ad369a3a30d0d13e74df1cdcc4c9bab71f01e9be3e56df99e7b58",
       "hash_mode": "raw",
@@ -56,7 +56,7 @@
     },
     {
       "source_path": "E:/projects/temp/GuideSystem/GuideSystem/services/can/dbc/can4.sy135c.dbc",
-      "destination_path": "tools/can_gateway/resources/dbc/can4.sy135c.dbc",
+      "destination_path": "tools/can_gateway/resources/dbc/legacy/can4.sy135c.dbc",
       "byte_size": 5876,
       "sha256": "fe7dd152c256b8c3d1999792fad66e8872d08d1053c56c51a2272f2978a5e3c1",
       "hash_mode": "raw",
@@ -107,24 +107,6 @@
       "hash_mode": "raw",
       "relationship": "sy80u-reference-protocol-and-runtime-calibration",
       "imported_at": "2026-09-28"
-    },
-    {
-      "source_path": "C:/code/GuideSystem/services/can/models/SY135C_RT/dbc/can3.sy135c_RT.dbc",
-      "destination_path": "tools/can_gateway/resources/dbc/sy135c_rt_reference/can3.sy135c_RT.dbc",
-      "byte_size": 7024,
-      "sha256": "6a311a7c5ac2903737c152ef4b69a32901b2d8fa218e403b406ffb69234a053b",
-      "hash_mode": "raw",
-      "relationship": "owner-specified-sy155w-rootpilot-protocol-baseline",
-      "imported_at": "2026-10-12"
-    },
-    {
-      "source_path": "C:/code/GuideSystem/services/can/models/SY135C_RT/dbc/can4.sy135c_RT.dbc",
-      "destination_path": "tools/can_gateway/resources/dbc/sy135c_rt_reference/can4.sy135c_RT.dbc",
-      "byte_size": 4780,
-      "sha256": "3b32bde7a389f21483731771ed01d0fd2405493bb9535393ba29971d79dd4458",
-      "hash_mode": "raw",
-      "relationship": "owner-specified-sy155w-rootpilot-protocol-baseline",
-      "imported_at": "2026-10-12"
     }
   ],
   "generated_assets": [
@@ -698,40 +680,6 @@
       "license": "user-supplied-source-assets",
       "generated_at": "2026-09-21",
       "relationship": "sy155w-runtime-adaptation"
-    },
-    {
-      "destination_path": "tools/can_gateway/resources/dbc/sy155w/can3.sy155w.dbc",
-      "destination_sha256": "d0637a668194c15ac1ffc28e72d32614e9b0424fdcab6040fa12b6db203d3732",
-      "generator": {
-        "path": "tools/can_gateway/generate_sy155w_dbc.py",
-        "sha256": "3dcff7f0af72df268f4cd36ee87a7dc5a99d132f84552fc5bfc271be411145c8"
-      },
-      "inputs": [
-        {
-          "path": "tools/can_gateway/resources/dbc/sy135c_rt_reference/can3.sy135c_RT.dbc",
-          "sha256": "6a311a7c5ac2903737c152ef4b69a32901b2d8fa218e403b406ffb69234a053b"
-        }
-      ],
-      "license": "project-owner-approved-can-protocol-dbc",
-      "generated_at": "2026-10-12",
-      "relationship": "sy155w-rootpilot-second-boom-attitude-extension"
-    },
-    {
-      "destination_path": "tools/can_gateway/resources/dbc/sy155w/can4.sy155w.dbc",
-      "destination_sha256": "3b32bde7a389f21483731771ed01d0fd2405493bb9535393ba29971d79dd4458",
-      "generator": {
-        "path": "tools/can_gateway/generate_sy155w_dbc.py",
-        "sha256": "3dcff7f0af72df268f4cd36ee87a7dc5a99d132f84552fc5bfc271be411145c8"
-      },
-      "inputs": [
-        {
-          "path": "tools/can_gateway/resources/dbc/sy135c_rt_reference/can4.sy135c_RT.dbc",
-          "sha256": "3b32bde7a389f21483731771ed01d0fd2405493bb9535393ba29971d79dd4458"
-        }
-      ],
-      "license": "project-owner-approved-can-protocol-dbc",
-      "generated_at": "2026-10-12",
-      "relationship": "sy155w-rootpilot-second-boom-attitude-extension"
     }
   ],
   "conceptual_derivations": [

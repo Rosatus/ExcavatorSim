@@ -28,8 +28,13 @@ Confirmed requirement (2026-10-29): SY135/135RT and SY155W use the supplied
 The adjacent README records supplier scope and missing sensor messages.
 Observed: `STANDARD_RT_DBC_HASHES` binds the three assets; console and protocol
 resolve the same directory. SY80U and legacy non-product codecs retain their assets.
-The former generated SY155W catalog is superseded for active loading and retained
-only as historical provenance.
+The former generated SY155W catalog was superseded for active loading. Its
+historical-only retention is superseded by the 2026-11-04 cleanup: the unused
+`sy155w/`, `sy135c_rt_reference/` DBCs and their generator are removed, with
+history retained in Git. Active catalogs are `standard_rt/`, `sy80u/`, and
+`legacy/` (SY205/fallback; historical sy135c filenames). The shared
+`dbc_engine.model_dbc_subdir` selects protocol and console directories;
+packaging preserves these subdirectories. Imported DBC bytes/hashes are unchanged.
 
 Main four IMUs put Pitch at bit0, Roll at bit16; boom2 reverses those positions.
 Do not assume identical raw slot order. Physical/calibration projection is unchanged,

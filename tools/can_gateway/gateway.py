@@ -72,6 +72,7 @@ from dbc_engine import (
     encode_godot_rtk,
     encode_sy80u_imu,
     load_protocol_codec,
+    model_dbc_subdir,
 )
 from encoders.ruifen_imu import RUFINEN_IDS
 from encoders.travel_pilot import encode_travel_frame
@@ -353,9 +354,7 @@ def model_console(
         if getattr(sys, "frozen", False)
         else Path(__file__).resolve().parent / "dbc"
     )
-    model_subdir = "standard_rt" if model in ("sy135", "sy155w") else (
-        "sy80u" if model == "sy80u" else ""
-    )
+    model_subdir = model_dbc_subdir(model)
     operator_roots = [resource_root() / "dbc" / model_subdir]
     adjacent_root = adjacent_root / model_subdir
     if getattr(sys, "frozen", False) or adjacent_root.is_dir():

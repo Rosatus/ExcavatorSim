@@ -25,8 +25,11 @@ SY135 (135RT, including NEO) and SY155W now share the owner-supplied
 `resources/dbc/standard_rt/can1.standard_rt.dbc`, `can3.standard_rt.dbc`,
 and `can4.standard_rt.dbc` (2026-10-29). Files are retained byte-for-byte and
 SHA256-checked at startup. The supplied README is stored alongside them.
-The former generated `sy155w` catalog and `sy135c_rt_reference` snapshots are
-historical only; SY80U and legacy non-product model protocols are unchanged.
+The former generated `sy155w` catalog, `sy135c_rt_reference` snapshots and
+their generator have been removed; their history is available in Git.
+Active catalogs are organized under `standard_rt/`, `sy80u/` and `legacy/`;
+see [the DBC directory guide](resources/dbc/README.md). Legacy SY205/fallback
+protocol files retain their historical `sy135c` filenames under `legacy/`.
 
 IMUs use extended frames, DLC8, can3→ch3. Main body/boom/arm/bucket IMUs put
 signed Pitch at bit0 and signed Roll at bit16; second-boom `0x18F40000` puts
@@ -189,8 +192,9 @@ fingerprint 的 `excavatorsim-can-console` JSON；它不包含 TCP endpoint、ca
 状态或实时统计。主题偏好只保存在浏览器 `localStorage`。页面估算总线负载率并在负载
 较高时告警，但不会阻止发送。
 
-默认扫描随包 `resources/dbc` 与可执行文件相邻的 `dbc/`，额外目录可重复传入
-`--dbc-dir DIR`。随包包含获批的 `can3.sy135c.dbc` 和 `can4.sy135c.dbc`。
+默认按机型扫描随包 `resources/dbc/<协议目录>` 与可执行文件相邻的
+`dbc/<协议目录>`：SY135/NEO、SY155W 使用 `standard_rt`，SY80U 使用
+`sy80u`，SY205 等旧协议使用 `legacy`。额外目录可重复传入 `--dbc-dir DIR`。
 内嵌与外置文件内容完全一致时会静默合并为一份 DBC，但保留全部来源路径；
 文件优先按 UTF-8（含 BOM）严格解码，仅在失败时用 CP1252 兼容解码并显示提示。
 
@@ -327,7 +331,8 @@ channel、实际接收频率和新鲜度。该工具只接收，不参与 Gatewa
 - A800 的 `VelE/VelN/VelU/Vel` 现在和 DBC 一致，固定为小端；QML profile
   不再保留历史的大端例外。其余 RTK/IMU 帧经 differential tests 保持原字节。
 - Web operator catalog 在启动或显式 reload 时扫描随包 `resources/dbc`、
-  gateway 可执行文件相邻 `dbc/` 及 `--dbc-dir` 的直属 `.dbc` 文件。reload
+  gateway 可执行文件相邻 `dbc/` 下当前协议的子目录，以及 `--dbc-dir`
+  指定目录的直属 `.dbc` 文件。reload
   会重建 Web 统一控制台并保持自定义发送未启动；不会替换 Godot 使用的 hash
   绑定 protocol catalog。回转状态与左右行走压力是整数字段，输入小数会被拒绝，
   不会静默截断。
