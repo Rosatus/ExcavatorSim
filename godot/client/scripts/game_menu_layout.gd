@@ -133,7 +133,7 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 		boot_rail.append(resume)
 		var rail_sep := HSeparator.new()
 		rail_body.add_child(rail_sep)
-		var nav_titles := ["设备与设置", "操作说明", "高级工具", "视频设置"]
+		var nav_titles := ["设备与设置", "操作说明", "视频设置", "高级工具"]
 		for index in nav_titles.size():
 			var item := Button.new()
 			item.name = "Nav%d" % index
@@ -200,8 +200,8 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 		body.add_child(tabs)
 	var settings := page(tabs, "设备与设置")
 	var controls := page(tabs, "操作说明")
-	var advanced := page(tabs, "高级工具")
 	var video := page(tabs, "视频设置")
+	var advanced := page(tabs, "高级工具")
 	settings.add_child(section_heading("当前设备", variant))
 	move(old.get_node("Header"), settings)
 	var coupler_selector := OptionButton.new()
@@ -274,6 +274,25 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	# Session readouts belong to the advanced menu, not a persistent driving panel.
 	for key in ["Operation", "BucketStatus", "BucketFill", "Warning"]:
 		move(old.get_node(key), advanced)
+	video.add_child(section_heading("画质预设", variant))
+	var quality_selector := OptionButton.new()
+	quality_selector.name = "QualitySelector"
+	quality_selector.custom_minimum_size.y = 42
+	video.add_child(quality_selector)
+	video.add_child(section_heading("3D 渲染倍率", variant))
+	var render_scale_selector := OptionButton.new()
+	render_scale_selector.name = "RenderScaleSelector"
+	render_scale_selector.custom_minimum_size.y = 42
+	video.add_child(render_scale_selector)
+	var scale_hint := Label.new()
+	scale_hint.text = "降低倍率可减轻显卡负担；菜单和仪表保持清晰。选择画质预设会重设倍率，之后可单独调整。"
+	scale_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	scale_hint.add_theme_color_override("font_color", GameSkin.MUTED)
+	video.add_child(scale_hint)
+	var video_settings_status := Label.new()
+	video_settings_status.name = "VideoSettingsStatus"
+	video_settings_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	video.add_child(video_settings_status)
 	video.add_child(section_heading("显示模式", variant))
 	var window_mode_selector := OptionButton.new()
 	window_mode_selector.name = "WindowModeSelector"
@@ -295,7 +314,7 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	if not nav.is_empty():
 		nav[0].set_pressed_no_signal(true)
 	old.get_parent().queue_free()
-	return {"root": root, "panel": panel, "resume": resume, "tabs": tabs, "hardware": hardware, "atmosphere": atmosphere, "coupler_selector": coupler_selector, "attachment_selector": attachment_selector, "map_selector": map_selector, "theme_selector": theme_selector, "elevation_toggle": elevation_toggle, "window_mode_selector": window_mode_selector, "fps_limit_selector": fps_limit_selector, "nav": nav, "page_title": page_title, "backdrop": backdrop, "boot": {"rail": boot_rail, "right": boot_right, "fade": boot_fade}, "variant": variant}
+	return {"root": root, "panel": panel, "resume": resume, "tabs": tabs, "hardware": hardware, "atmosphere": atmosphere, "coupler_selector": coupler_selector, "attachment_selector": attachment_selector, "map_selector": map_selector, "theme_selector": theme_selector, "elevation_toggle": elevation_toggle, "window_mode_selector": window_mode_selector, "fps_limit_selector": fps_limit_selector, "quality_selector": quality_selector, "render_scale_selector": render_scale_selector, "video_settings_status": video_settings_status, "nav": nav, "page_title": page_title, "backdrop": backdrop, "boot": {"rail": boot_rail, "right": boot_right, "fade": boot_fade}, "variant": variant}
 
 static func section_heading(text: String, variant: String) -> Control:
 	var label := Label.new()

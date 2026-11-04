@@ -1,12 +1,13 @@
 extends SceneTree
 
-## Video settings page contract: the menu gains a "视频设置" tab with window
-## mode and fps-cap selectors; selections apply live (DisplayServer /
-## Engine.max_fps) and persist into operator_ui.cfg for the next launch.
-
-const CONFIG_PATH := "user://operator_ui.cfg"
-
+## Isolated video preferences contract. Headless verifies state/navigation,
+## not GPU image quality, actual display modes, or performance improvements.
 var failures: Array[String] = []
+var preferences_path := "user://video-settings-test-%d.cfg" % OS.get_process_id()
+var scene: Node3D
+var ui: MotionOperatorUI
+var original_config := PackedByteArray()
+var had_original_config := false
 
 
 func _init() -> void:
@@ -14,100 +15,193 @@ func _init() -> void:
 
 
 func _run() -> void:
-	var scene := load("res://scenes/main.tscn").instantiate() as Node3D
+	had_original_config = FileAccess.file_exists(MotionOperatorUI.CONFIG_PATH)
+	if had_original_config:
+		original_config = FileAccess.get_file_as_bytes(MotionOperatorUI.CONFIG_PATH)
+	var config := ConfigFile.new()
+	config.save(preferences_path)
+	await _create_scene()
+	check(ui._visual_quality.profile == "balanced", "fresh preferences select medium quality")
+	check(is_equal_approx(ui._visual_quality.render_scale, 1.0), "fresh preferences use native scale")
+	var quality := ui.get_control_for_test("quality_selector") as OptionButton
+	var scale := ui.get_control_for_test("render_scale_selector") as OptionButton
+	var window := ui.get_control_for_test("window_mode_selector") as OptionButton
+	var fps := ui.get_control_for_test("fps_limit_selector") as OptionButton
+	check(quality != null and scale != null and window != null and fps != null, "video controls exist")
+	if quality == null or scale == null or window == null or fps == null:
+		await _finish()
+		return
+	check(quality.item_count == 4 and scale.item_count == 5, "four official presets and five scales")
+	check(window.item_count == 3 and fps.item_count == 3, "existing window and FPS choices retained")
+	for index in 3:
+		check(String(window.get_item_metadata(index)) == ["windowed", "borderless", "fullscreen"][index], "window mode metadata")
+		window.item_selected.emit(index)
+		config.load(preferences_path)
+		check(config.get_value("video", "window_mode", "") == window.get_item_metadata(index), "requested window mode persists")
+	window.item_selected.emit(0)
+	for index in 3:
+		fps.item_selected.emit(index)
+		check(Engine.max_fps == [60, 120, 0][index], "FPS selection applies")
+	fps.item_selected.emit(1)
+	var viewport_size := root.size
+	var content_size := root.content_scale_size
+	var physics_ticks := Engine.physics_ticks_per_second
+	for preset in ["performance", "low", "balanced", "high"]:
+		_select("quality_selector", preset)
+		check(ui._visual_quality.profile == preset, "selected profile applies: " + preset)
+		check(is_equal_approx(ui._visual_quality.render_scale, 0.75 if preset == "performance" else 1.0), "preset resets multiplier: " + preset)
+		check(Engine.max_fps == 120, "quality keeps FPS cap")
+	for value in [1.0, 0.85, 0.75, 0.67, 0.5]:
+		_select("render_scale_selector", value)
+		check(is_equal_approx(ui._visual_quality.render_scale, value), "independent multiplier applies")
+		check(ui._visual_quality.profile == "high", "multiplier preserves effects profile")
+	check(root.size == viewport_size and root.content_scale_size == content_size, "3D scaling preserves window and UI coordinate sizes")
+	check(Engine.physics_ticks_per_second == physics_ticks, "quality keeps physics frequency")
+	_select("quality_selector", "performance")
+	_select("render_scale_selector", 0.67)
+	check(quality.allow_reselect, "same preset can be selected again")
+	_select("quality_selector", "performance")
+	check(is_equal_approx(ui._visual_quality.render_scale, 0.75), "reselect resets custom multiplier")
+	_select("render_scale_selector", 0.67)
+	for theme in ["debug", "industrial", "sany"]:
+		ui.set_ui_theme_for_test(theme)
+		await process_frame
+		await process_frame
+		_verify_menu(theme)
+		_verify_quality("performance", 0.67, "theme " + theme)
+		ui._on_advanced_toggled(true)
+		check((ui._menu["tabs"] as TabContainer).current_tab == 3, "advanced action uses reordered page")
+	ui._set_panel_collapsed(true)
+	await _reload_scene()
+	_verify_quality("performance", 0.67, "scene reload")
+	check(Engine.max_fps == 120, "scene reload retains FPS cap")
+	ui._on_test_graphics_toggled(true)
+	check(ui._visual_quality.profile == "test", "diagnostic mode enters")
+	await _reload_scene()
+	check(ui._visual_quality.profile == "test", "diagnostic mode survives reload")
+	ui._on_test_graphics_toggled(false)
+	_verify_quality("performance", 0.67, "diagnostic exit restores preset and scale")
+	ui._on_test_graphics_toggled(true)
+	_select("quality_selector", "low")
+	_verify_quality("low", 1.0, "official selection exits diagnostic mode")
+	check(not ui._test_graphics_button.button_pressed, "diagnostic toggle synchronizes with official preset")
+
+	# Older configs have an effects profile but no render multiplier.
+	config = ConfigFile.new()
+	config.set_value("ui", "quality_profile", "low")
+	config.save(preferences_path)
+	await _reload_scene()
+	_verify_quality("low", 1.0, "legacy config migration")
+	config.set_value("ui", "quality_profile", "performance")
+	config.set_value("video", "render_scale", -5.0)
+	config.save(preferences_path)
+	await _reload_scene()
+	_verify_quality("performance", 0.75, "invalid multiplier falls back to preset default")
+	config.set_value("ui", "quality_profile", "unknown-preset")
+	config.set_value("video", "render_scale", "invalid-number")
+	config.save(preferences_path)
+	await _reload_scene()
+	_verify_quality("balanced", 1.0, "invalid preset and multiplier recover")
+	ui.preferences_path = "user://missing-video-settings-parent-%d/preferences.cfg" % OS.get_process_id()
+	_select("quality_selector", "performance")
+	var status := ui.get_control_for_test("video_settings_status") as Label
+	check(status != null and status.visible and status.text.contains("失败"), "save failure is visible to user")
+	check(not FileAccess.file_exists(ui.preferences_path), "save failure did not create a preference file")
+	ui._on_test_graphics_toggled(true)
+	ui._refresh_warning({}, "running", "ready")
+	check(ui._warning_label.visible and ui._warning_label.text.contains("保存失败"), "advanced test-toggle failure remains visible")
+	ui._on_test_graphics_toggled(false)
+	ui.preferences_path = preferences_path
+	ui._save_video_config(MotionOperatorUI.WINDOW_MODE_WINDOWED, 120)
+	config.load(preferences_path)
+	check(config.get_value("ui", "quality_profile", "") == "performance", "later video save retries unsaved quality")
+	check(is_equal_approx(float(config.get_value("video", "render_scale", 0.0)), 0.75), "later video save retries unsaved scale")
+	check(ui._video_settings_error.is_empty(), "successful retry clears save warning")
+	await _finish()
+
+
+func _create_scene() -> void:
+	var catalog := root.get_node("MapCatalog")
+	catalog.active_map_id = "training"
+	catalog.retained_model_id = "sy135neo"
+	scene = load("res://scenes/main.tscn").instantiate() as Node3D
+	ui = scene.get_node("OperatorUI") as MotionOperatorUI
+	ui.preferences_path = preferences_path
 	root.add_child(scene)
+	current_scene = scene
+	for index in 3:
+		await process_frame
+		await physics_frame
+
+
+func _reload_scene() -> void:
+	ui._set_panel_collapsed(true)
+	scene.queue_free()
 	await process_frame
-	await physics_frame
-	var ui := scene.get_node("OperatorUI") as MotionOperatorUI
+	await _create_scene()
+
+
+func _verify_menu(label: String) -> void:
 	var tabs := ui._menu["tabs"] as TabContainer
-
-	check(tabs.get_tab_count() == 4, "menu should have 4 tabs incl. video settings: %d" % tabs.get_tab_count())
-	check(tabs.get_tab_title(3) == "视频设置", "tab 3 should be 视频设置: %s" % tabs.get_tab_title(3))
-	check(ui.get_control_for_test("video_page") == tabs.get_tab_control(3), "video_page hook does not resolve")
-
-	var window_selector := ui.get_control_for_test("window_mode_selector") as OptionButton
-	var fps_selector := ui.get_control_for_test("fps_limit_selector") as OptionButton
-	check(window_selector != null and fps_selector != null, "video selectors missing")
-	if window_selector == null or fps_selector == null:
-		return _finish(scene, 1)
-	check(window_selector.item_count == 3 and fps_selector.item_count == 3, "video selectors not populated")
-	check(String(window_selector.get_item_metadata(0)) == "windowed"
-			and String(window_selector.get_item_metadata(1)) == "borderless"
-			and String(window_selector.get_item_metadata(2)) == "fullscreen",
-			"window mode options unordered: %s/%s/%s" % [window_selector.get_item_metadata(0),
-					window_selector.get_item_metadata(1), window_selector.get_item_metadata(2)])
-
-	# Focus collection reaches the page's controls for stick/D-pad nav once
-	# the menu is open and the tab is current (inactive tabs are hidden and
-	# skipped by design).
+	check(tabs.get_tab_count() == 4, label + " four pages")
+	for index in 4:
+		check(tabs.get_tab_title(index) == ["设备与设置", "操作说明", "视频设置", "高级工具"][index], label + " page order")
+	check(ui.get_control_for_test("video_page") == tabs.get_tab_control(2), label + " semantic video page lookup")
 	ui._set_panel_collapsed(false)
-	tabs.current_tab = 3
-	await process_frame
+	tabs.current_tab = 2
 	var focusables: Array[Control] = []
 	ui._collect_menu_focus(tabs.get_current_tab_control(), focusables)
-	check(focusables.has(window_selector) and focusables.has(fps_selector), "video selectors unreachable by menu focus")
-	tabs.current_tab = 0
+	for key in ["quality_selector", "render_scale_selector", "window_mode_selector", "fps_limit_selector"]:
+		check(focusables.has(ui.get_control_for_test(key)), label + " focused navigation reaches " + key)
+	var joy := InputEventJoypadButton.new()
+	joy.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	joy.pressed = true
+	ui._input(joy)
+	check(tabs.current_tab == 3, label + " controller video-to-advanced navigation")
+	joy.button_index = JOY_BUTTON_LEFT_SHOULDER
+	ui._input(joy)
+	check(tabs.current_tab == 2, label + " controller advanced-to-video navigation")
+	var nav: Array = ui._menu.get("nav", [])
+	if not nav.is_empty():
+		check(nav[2].text.contains("视频设置") and nav[3].text.contains("高级工具"), label + " sidebar order")
+		check(ui._menu["page_title"].text == "视频设置", label + " sidebar title")
 	ui._set_panel_collapsed(true)
 
-	# FPS cap applies live and persists the requested value.
-	var config := ConfigFile.new()
-	config.load(CONFIG_PATH)
-	fps_selector.select(1)
-	fps_selector.item_selected.emit(1)
-	check(Engine.max_fps == 120, "fps cap did not apply live: %d" % Engine.max_fps)
-	config = ConfigFile.new()
-	config.load(CONFIG_PATH)
-	check(int(config.get_value("video", "fps_limit", -1)) == 120, "fps cap was not persisted")
-	fps_selector.select(0)
-	fps_selector.item_selected.emit(0)
-	check(Engine.max_fps == 60, "fps cap did not return to 60")
-	fps_selector.select(2)
-	fps_selector.item_selected.emit(2)
-	check(Engine.max_fps == 0, "uncapped option did not clear Engine.max_fps")
 
-	# Window mode persists the requested id and round-trips through the
-	# startup apply path. Headless DisplayServer cannot change real window
-	# modes, so verify mapping + persistence rather than the live mode.
-	window_selector.select(0)
-	window_selector.item_selected.emit(0)
-	config = ConfigFile.new()
-	config.load(CONFIG_PATH)
-	check(String(config.get_value("video", "window_mode", "")) == "windowed", "windowed choice not persisted")
-	window_selector.select(1)
-	window_selector.item_selected.emit(1)
-	config = ConfigFile.new()
-	config.load(CONFIG_PATH)
-	check(String(config.get_value("video", "window_mode", "")) == "borderless", "borderless choice not persisted")
-	window_selector.select(2)
-	window_selector.item_selected.emit(2)
-	config = ConfigFile.new()
-	config.load(CONFIG_PATH)
-	check(String(config.get_value("video", "window_mode", "")) == "fullscreen", "fullscreen choice not persisted")
+func _verify_quality(preset: String, value: float, label: String) -> void:
+	check(ui._visual_quality.profile == preset, label + " effects")
+	check(is_equal_approx(ui._visual_quality.render_scale, value), label + " render multiplier")
+	var quality := ui.get_control_for_test("quality_selector") as OptionButton
+	var scale := ui.get_control_for_test("render_scale_selector") as OptionButton
+	check(String(quality.get_selected_metadata()) == preset, label + " preset UI")
+	check(is_equal_approx(float(scale.get_selected_metadata()), value), label + " scale UI")
 
-	# Startup path honors the saved pair; selectors reflect it after configure.
-	window_selector.select(0)
-	window_selector.item_selected.emit(0)
-	fps_selector.select(0)
-	fps_selector.item_selected.emit(0)
-	ui._apply_saved_video_settings()
-	check(Engine.max_fps == 60, "startup apply did not honor the saved fps cap")
-	ui._refresh_video_selectors()
-	check(window_selector.selected == 0 and fps_selector.selected == 0, "selectors did not refresh to the applied state")
 
-	_finish(scene, 0)
+func _select(key: String, value: Variant) -> void:
+	var selector := ui.get_control_for_test(key) as OptionButton
+	for index in selector.item_count:
+		if selector.get_item_metadata(index) == value:
+			selector.select(index)
+			selector.item_selected.emit(index)
+			return
+	check(false, "missing option %s: %s" % [key, value])
 
 
 func check(condition: bool, message: String) -> void:
-	if condition:
-		return
-	failures.append(message)
-	push_error(message)
+	if not condition:
+		failures.append(message)
+		push_error(message)
 
 
-func _finish(scene: Node, code: int) -> void:
-	scene.queue_free()
-	if failures.is_empty() and code == 0:
-		print("video_settings_test: PASS")
-	else:
-		print("video_settings_test: FAIL (%d)" % failures.size())
-	quit(0 if failures.is_empty() and code == 0 else 1)
+func _finish() -> void:
+	if is_instance_valid(ui):
+		ui._set_panel_collapsed(true)
+	if is_instance_valid(scene):
+		scene.queue_free()
+	await process_frame
+	DirAccess.remove_absolute(preferences_path)
+	check(FileAccess.file_exists(MotionOperatorUI.CONFIG_PATH) == had_original_config, "product config existence preserved")
+	if had_original_config:
+		check(FileAccess.get_file_as_bytes(MotionOperatorUI.CONFIG_PATH) == original_config, "product config bytes preserved")
+	print("video_settings_test: ", "PASS" if failures.is_empty() else "FAIL (%d)" % failures.size())
+	quit(0 if failures.is_empty() else 1)

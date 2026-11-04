@@ -161,6 +161,9 @@ func start_capture(directory: String = OUTPUT_DIR, duration_limit_s: float = 180
 			"JSON serialization/file saving occurs after capture stops. Abrupt termination loses buffered samples.",
 		],
 	}
+	var quality := get_node_or_null("../VisualQualityController") as VisualQualityController
+	if quality != null:
+		_metadata["visual_quality"] = quality.get_quality_snapshot()
 	var hashes: Dictionary = {}
 	for path in ["res://scripts/track_contact_solver.gd", "res://scripts/jolt_chassis_track_runtime.gd", "res://scripts/performance_capture.gd", "res://scripts/excavation_world.gd", "res://scripts/voxel_excavation_authority.gd", "res://scripts/voxel_bucket_cutter.gd", "res://scripts/voxel_cut_proposal.gd", "res://scripts/voxel_cut_preparation.gd", "res://scripts/voxel_cut_worker.gd"]:
 		hashes[path] = FileAccess.get_sha256(path) if FileAccess.file_exists(path) else "unavailable_in_export"

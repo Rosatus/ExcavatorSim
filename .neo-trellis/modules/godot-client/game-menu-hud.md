@@ -23,6 +23,28 @@ CAN supervision runs while paused: heartbeat, shutdown/start deadlines and ICT r
 
 ## Verification
 
+Confirmed video-settings contract (2026-11-04): page order is Settings,
+Controls, Video, Advanced in all themes, including sidebar and controller
+navigation. Video exposes performance/low/balanced/high plus independent
+100/85/75/67/50 percent 3D render scale. Selecting a preset resets scale to
+75 percent for performance, 100 percent otherwise; reselecting the current
+preset also resets it. Performance uses existing low effects without test-grid
+terrain. Canvas/HUD/window resolution remains native; RenderingDevice uses
+spatial FSR below 100 percent, with bilinear for headless/Compatibility or
+100 percent. Physics, soil and optional-map far-plane contracts are unchanged.
+
+`operator_ui.cfg` retains `ui.quality_profile` and `ui.quality_before_test`;
+`video.render_scale` and `video.render_scale_before_test` preserve independent
+scales across restart/reload. Missing legacy scales use 100 percent; invalid
+scales use preset defaults. Test mode keeps its own actual scale visible but
+disables the scale selector; leaving it restores the saved ordinary pair.
+Selecting an ordinary preset exits test mode. Video save failures are visible
+in the video page and advanced warnings. Performance captures include the
+quality snapshot initially and in periodic contexts. User acceptance was
+confirmed on 2026-11-04 ("验收完毕，归档"); raw target-machine performance
+measurements were not supplied, so no numerical speedup is claimed. See the
+[archived performance video PRD](../../prds/archive/2026-11-04-performance-video-settings/prd.md).
+
 User preferences in `operator_ui.cfg` survive map scene reloads: audio mute
 (fresh-install default true), camera mode, quality profile and pre-test profile,
 level assist, unlimited bucket, cutting diagnostics, plus the existing theme,

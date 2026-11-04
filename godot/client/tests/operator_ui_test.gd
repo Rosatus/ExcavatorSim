@@ -75,7 +75,7 @@ func _run() -> void:
 	check(paused, "theme switch closed the menu")
 	check(ui._pc001_handshake_lamp.is_visible_in_tree(), "industrial menu lamp missing")
 	check(ui._menu.get("hardware") == null, "industrial theme kept a floating dock")
-	(ui._menu["tabs"] as TabContainer).current_tab = 2
+	(ui._menu["tabs"] as TabContainer).current_tab = 3
 	await process_frame
 	check(ui._can_output_button.is_visible_in_tree() and ui._gateway_button.is_visible_in_tree(), "industrial CAN controls not reachable in advanced page")
 	key(ui, KEY_ESCAPE)

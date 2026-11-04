@@ -90,3 +90,7 @@ pixi run verify
 ```
 
 Game menu and HUD: run `operator_ui_test.gd` and `control_input_hud_test.gd` for auto-entry, modal pause ownership, gamepad focus, confirmed reset and desktop viewport bounds. `camera_workflow_test.gd`, `ict_status_indicator_test.gd` and `gateway_restart_ui_test.gd` cover the relocated controls. Human acceptance covers visual clarity and gamepad feel.
+
+`video_settings_test.gd` uses an isolated preference file to check the video-before-advanced page order in all themes, quality presets, independent render scales, FPS/window preferences, scene reloads, diagnostic-mode restoration, legacy/invalid settings and visible save failures. It verifies that the real user preferences remain unchanged. Headless assertions do not establish upscaler image quality or GPU performance; compare medium/100%, low/100% and performance/75% on the target Vulkan machine for those criteria.
+
+`performance_quality_test.gd` checks low-effect consumers, preset scaling defaults, scale validation, native UI/window dimensions, physics frequency, optional-map camera range and performance-capture quality metadata with isolated lightweight fixtures.

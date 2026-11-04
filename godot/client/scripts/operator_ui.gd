@@ -24,6 +24,7 @@ const CONFIG_UI_THEME := "theme"
 const CONFIG_SECTION_VIDEO := "video"
 const CONFIG_VIDEO_WINDOW_MODE := "window_mode"
 const CONFIG_VIDEO_FPS_LIMIT := "fps_limit"
+const VIDEO_QUALITY_PRESETS := {"performance": "高性能", "low": "低", "balanced": "中", "high": "高"}
 const WINDOW_MODE_FULLSCREEN := "fullscreen"
 const WINDOW_MODE_BORDERLESS := "borderless"
 const WINDOW_MODE_WINDOWED := "windowed"
@@ -73,6 +74,8 @@ var _hud: ControlInputHUD
 var _menu_tween: Tween
 var _close_tween: Tween
 var _quality_before_test := "balanced"
+var _render_scale_before_test := 1.0
+var _video_settings_error := ""
 var _ignore_quality_toggle := false
 var _menu_nav_joy_latch := 0
 
@@ -706,6 +709,19 @@ func _apply_saved_video_settings() -> void:
 
 
 func _configure_video_selectors() -> void:
+	var quality_selector := _menu.get("quality_selector") as OptionButton
+	if quality_selector != null:
+		quality_selector.allow_reselect = true
+		for preset in VIDEO_QUALITY_PRESETS:
+			quality_selector.add_item("画质：" + String(VIDEO_QUALITY_PRESETS[preset]))
+			quality_selector.set_item_metadata(quality_selector.item_count - 1, preset)
+		quality_selector.item_selected.connect(_on_quality_selected)
+	var scale_selector := _menu.get("render_scale_selector") as OptionButton
+	if scale_selector != null:
+		for scale in VisualQualityController.RENDER_SCALES:
+			scale_selector.add_item("渲染倍率：%d%%" % roundi(float(scale) * 100.0))
+			scale_selector.set_item_metadata(scale_selector.item_count - 1, scale)
+		scale_selector.item_selected.connect(_on_render_scale_selected)
 	var window_selector := _menu.get("window_mode_selector") as OptionButton
 	if window_selector != null:
 		window_selector.add_item("显示模式：窗口")
@@ -730,6 +746,26 @@ func _configure_video_selectors() -> void:
 
 
 func _refresh_video_selectors() -> void:
+	if _visual_quality != null:
+		var test_mode := _visual_quality.profile == "test"
+		var selected_profile := _quality_before_test if test_mode else _visual_quality.profile
+		var quality_selector := _menu.get("quality_selector") as OptionButton
+		if quality_selector != null:
+			for index in range(quality_selector.item_count):
+				if String(quality_selector.get_item_metadata(index)) == selected_profile:
+					quality_selector.select(index)
+		var scale_selector := _menu.get("render_scale_selector") as OptionButton
+		if scale_selector != null:
+			scale_selector.disabled = test_mode
+			for index in range(scale_selector.item_count):
+				if is_equal_approx(float(scale_selector.get_item_metadata(index)), _visual_quality.render_scale):
+					scale_selector.select(index)
+		var status := _menu.get("video_settings_status") as Label
+		if status != null:
+			status.text = _video_settings_error
+			if test_mode:
+				status.text += "\n测试画质已启用；选择正式画质可退出测试模式。"
+			status.visible = not status.text.is_empty()
 	var window_selector := _menu.get("window_mode_selector") as OptionButton
 	if window_selector != null:
 		var mode := _current_window_mode_id()
@@ -743,6 +779,63 @@ func _refresh_video_selectors() -> void:
 			if int(fps_selector.get_item_metadata(index)) == Engine.max_fps:
 				fps_selector.select(index)
 				break
+
+
+func _on_quality_selected(index: int) -> void:
+	var selector := _menu.get("quality_selector") as OptionButton
+	if _visual_quality == null or selector == null:
+		return
+	var requested := String(selector.get_item_metadata(index))
+	if not _visual_quality.apply_profile(requested):
+		_video_settings_error = "画质应用失败，请重新选择。"
+		_refresh_video_selectors()
+		return
+	_quality_before_test = requested
+	_render_scale_before_test = _visual_quality.render_scale
+	_apply_saved_video_settings()
+	_save_quality_settings()
+	_sync_test_graphics_toggle()
+	_refresh_video_selectors()
+
+
+func _on_render_scale_selected(index: int) -> void:
+	var selector := _menu.get("render_scale_selector") as OptionButton
+	if _visual_quality == null or selector == null or _visual_quality.profile == "test":
+		return
+	if not _visual_quality.set_render_scale(float(selector.get_item_metadata(index))):
+		_video_settings_error = "渲染倍率应用失败，请重新选择。"
+		_refresh_video_selectors()
+		return
+	_render_scale_before_test = _visual_quality.render_scale
+	_save_quality_settings()
+	_refresh_video_selectors()
+
+
+func _save_quality_settings() -> void:
+	var config := ConfigFile.new()
+	config.load(preferences_path)
+	_save_video_preferences(config)
+
+
+func _save_video_preferences(config: ConfigFile) -> void:
+	# A later window/FPS save must also retry any previously unsaved quality
+	# choice before clearing the shared save warning.
+	if _visual_quality != null:
+		config.set_value(CONFIG_SECTION_UI, "quality_profile", _visual_quality.profile)
+		config.set_value(CONFIG_SECTION_UI, "quality_before_test", _quality_before_test)
+		config.set_value(CONFIG_SECTION_VIDEO, "render_scale", _visual_quality.render_scale)
+		config.set_value(CONFIG_SECTION_VIDEO, "render_scale_before_test", _render_scale_before_test)
+	var error := config.save(preferences_path)
+	_video_settings_error = "" if error == OK else "设置已应用，但保存失败；下次启动可能无法恢复。"
+	_refresh_video_selectors()
+
+
+func _valid_saved_render_scale(value: Variant, profile_name: String) -> float:
+	if typeof(value) == TYPE_FLOAT or typeof(value) == TYPE_INT:
+		for scale in VisualQualityController.RENDER_SCALES:
+			if is_equal_approx(float(value), float(scale)):
+				return float(scale)
+	return VisualQualityController.default_render_scale(profile_name)
 
 
 func _current_window_mode_id() -> String:
@@ -799,7 +892,7 @@ func _save_video_config(window_mode_id: String, fps_limit: int) -> void:
 	config.load(preferences_path)
 	config.set_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_WINDOW_MODE, window_mode_id)
 	config.set_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_FPS_LIMIT, fps_limit)
-	config.save(preferences_path)
+	_save_video_preferences(config)
 
 
 ## Runtime theme switch: the two variants compose different menu structures
@@ -958,7 +1051,10 @@ func get_control_for_test(id: String) -> Control:
 		"performance_status": _capture_status,
 		"control_hint": _control_hint,
 		"controls_page": (_menu["tabs"] as TabContainer).get_tab_control(1),
-		"video_page": (_menu["tabs"] as TabContainer).get_tab_control(3),
+		"video_page": (_menu["tabs"] as TabContainer).get_tab_control(2),
+		"quality_selector": _menu.get("quality_selector"),
+		"render_scale_selector": _menu.get("render_scale_selector"),
+		"video_settings_status": _menu.get("video_settings_status"),
 		"window_mode_selector": _menu.get("window_mode_selector"),
 		"fps_limit_selector": _menu.get("fps_limit_selector"),
 		"relaxed_assist": _relaxed_assist_button,
@@ -1155,15 +1251,19 @@ func _on_test_graphics_toggled(enabled: bool) -> void:
 		var current := String(_visual_quality.get_quality_snapshot().get("profile", "balanced"))
 		if current != "test":
 			_quality_before_test = current
+			_render_scale_before_test = _visual_quality.render_scale
 	var requested := "test" if enabled else _quality_before_test
 	if not VisualQualityController.PROFILES.has(requested) or (not enabled and requested == "test"):
 		requested = "balanced"
 	if not _visual_quality.apply_profile(requested):
 		_sync_test_graphics_toggle()
 	else:
-		_save_menu_preference("quality_profile", requested)
-		_save_menu_preference("quality_before_test", _quality_before_test)
+		if not enabled:
+			_visual_quality.set_render_scale(_render_scale_before_test)
+		_save_quality_settings()
 		_apply_saved_video_settings()
+		_sync_test_graphics_toggle()
+		_refresh_video_selectors()
 
 
 func _on_bucket_passthrough_toggled(enabled: bool) -> void:
@@ -1778,7 +1878,7 @@ func _on_map_selected(index: int) -> void:
 
 
 func _on_advanced_toggled(pressed: bool) -> void:
-	(_menu["tabs"] as TabContainer).current_tab = 2 if pressed else 0
+	(_menu["tabs"] as TabContainer).current_tab = 3 if pressed else 0
 
 
 func _on_can_output_pressed() -> void:
@@ -2129,11 +2229,17 @@ func _load_menu_preferences() -> void:
 		_camera.set_mode(String(config.get_value(CONFIG_SECTION_UI, "camera_mode", _camera.get_mode())))
 	if _visual_quality != null:
 		_quality_before_test = String(config.get_value(CONFIG_SECTION_UI, "quality_before_test", "balanced"))
-		var quality := String(config.get_value(CONFIG_SECTION_UI, "quality_profile", _visual_quality.profile))
-		if VisualQualityController.PROFILES.has(quality):
-			_visual_quality.apply_profile(quality)
+		if not VIDEO_QUALITY_PRESETS.has(_quality_before_test):
+			_quality_before_test = "balanced"
+		_render_scale_before_test = _valid_saved_render_scale(config.get_value(CONFIG_SECTION_VIDEO, "render_scale_before_test", 1.0), _quality_before_test)
+		var quality := String(config.get_value(CONFIG_SECTION_UI, "quality_profile", "balanced"))
+		if not VisualQualityController.PROFILES.has(quality):
+			quality = "balanced"
+		_visual_quality.apply_profile(quality)
+		_visual_quality.set_render_scale(_valid_saved_render_scale(config.get_value(CONFIG_SECTION_VIDEO, "render_scale", 1.0), quality))
 		_apply_saved_video_settings()
 		_sync_test_graphics_toggle()
+		_refresh_video_selectors()
 	if _excavation_world != null:
 		# These flags are also consumed when deferred soil initialization builds
 		# the authority, so map startup does not require it to exist already.
@@ -2474,6 +2580,8 @@ func _derive_operation(status: Dictionary, fill_ratio: float) -> String:
 
 func _refresh_warning(status: Dictionary, lifecycle: String, connection: String) -> void:
 	var warnings: Array[String] = []
+	if not _video_settings_error.is_empty():
+		warnings.append(_video_settings_error)
 	if not bool(status.get("focused", true)):
 		warnings.append(UIStrings.WARNING_FOCUS)
 	if lifecycle == "paused":
