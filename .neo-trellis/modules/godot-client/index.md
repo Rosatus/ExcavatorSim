@@ -11,6 +11,16 @@ idempotent local soil transactions, and local hybrid truth.
 
 ## Guideline
 
+### Windows rendering backend (2026-11-04)
+
+Observed configuration: the client defaults to Vulkan on Windows. A distributed
+build on Intel Graphics initialized D3D12 Forward+ and loaded terrain resources,
+but the user reported missing ground; launching the same package with Vulkan
+restored it. This establishes a workaround for that machine, not a root-cause
+attribution to Terrain3D, VoxelTerrain, or the driver. Missing ground alone is
+not evidence of a missing native DLL. Terrain3D's release DLL remains required
+alongside the executable even when the PCK is embedded.
+
 ### Model maintenance priority (2026-09-10)
 
 SY135 is the primary maintained product model. Future features, performance work,
