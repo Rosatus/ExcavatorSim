@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import struct
 import sys
 import tempfile
@@ -136,7 +137,7 @@ class QmlProfileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             changed = Path(directory) / "calibration.toml"
             changed.write_text(
-                original.replace("pitch_boom = 0.4713", "pitch_boom = 2.4713")
+                re.sub(r"(?m)^pitch_boom\s*=.*$", "pitch_boom = 2.4713", original)
                 .replace("[angle]", "[angle]\nm_angDMX = 49.51667"),
                 encoding="utf-8-sig",
             )
@@ -150,9 +151,9 @@ class QmlProfileTest(unittest.TestCase):
             changed = Path(directory) / "calibration.toml"
             for text, message in (
                 ("[angle]\nm_angKQV = 1\n", "missing calibration table"),
-                (original.replace("pitch_boom = 0.4713", "pitch_boom = nan"), "must be finite"),
+                (re.sub(r"(?m)^pitch_boom\s*=.*$", "pitch_boom = nan", original), "must be finite"),
                 (original.replace("m_lQK = 0.3750", "m_lQK = -1"), "must be positive"),
-                (original.replace("pitch_boom = 0.4713", "pitch_boom = true"), "must be numeric"),
+                (re.sub(r"(?m)^pitch_boom\s*=.*$", "pitch_boom = true", original), "must be numeric"),
                 ("[angle", "invalid QML calibration"),
             ):
                 with self.subTest(message=message):
@@ -174,15 +175,14 @@ class QmlProfileTest(unittest.TestCase):
                 patch("qml_profile.resource_root", return_value=TOOLS_DIR / "resources"),
                 patch("gateway.run", return_value=0) as run,
             ):
-                for model, previous in (("sy135", "0.4713"), ("sy80u", "-0.7980")):
+                for model in ("sy135", "sy80u"):
                     with self.subTest(model=model):
                         self.assertEqual(gateway_main(["--model", model]), 0)
                         old_mapper = run.call_args.args[1]
                         calibration = config / f"calibration_{model}.toml"
                         calibration.write_text(
-                            calibration.read_text(encoding="utf-8").replace(
-                                f"pitch_boom = {previous}", "pitch_boom = 2.5"
-                            ),
+                            re.sub(r"(?m)^pitch_boom\s*=.*$", "pitch_boom = 2.5",
+                                   calibration.read_text(encoding="utf-8")),
                             encoding="utf-8",
                         )
                         self.assertNotEqual(

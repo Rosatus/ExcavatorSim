@@ -33,10 +33,19 @@ CAN1/CAN3 contain duplicate cylinder IDs; the catalog preserves both definitions
 while the existing console exposes one canonical row per ID and custom scheduling
 rejects simultaneous duplicate-ID writers. They are not simulation-driven frames.
 
+## SY135 calibration source
+
+Confirmed update (2026-11-03): `config/calibration_sy135.toml` matches all fields
+in `C:/code/ict-distribution/releases/20261103-r3-newui-fixed/ictapp/database/calibration.toml`.
+Retain gateway-only machine=1 and zero-valued second-arm/swing fields. CF/FQ/QV
+are now 4.6543/2.5294/1.1927 m; IMU errors and GO/OC offsets are also replaced.
+The older numeric elevation comparison below is historical and is not a result
+for these new parameters. Reload the gateway to read the updated file.
+
 ## Elevation guidance
 
 Observed: `elevation_guidance.py` mirrors GuideSystem calibrated tooth-center FK for SY135/SY80U. `gateway_runtime.ElevationGuidanceState` stores a session datum and expires readings after one second. Managed HTTP calibration is allowed with an instance identity. See `docs/elevation-guidance.md`.
 
 Correction: the earlier schema alias acceptance does not establish physical chain equivalence. SY155W simulation is boom→boom2→arm, while GuideSystem geometry is boom→arm→arm2; elevation rejects this model until a verified mapping and measured lengths exist. Legacy CAN encoding remains unchanged.
 
-Correction (2026-10-29): passing calibrated-FK matrix tests and the +1.25 m translation test does not establish parity with the simulator tooth. SY135 calibration lengths differ from the current visual/physics geometry; datum subtraction cannot remove angle-dependent error. A resource-FK comparison through the actual QmlCanMapper/elevation code yields a −5.791 mm relative-height discrepancy for boom +10° from neutral (level chassis, native bucket). This is not a live-game sample or a global error bound. See `docs/elevation-guidance.md` for the comparison and attachment/polling limitations.
+Historical comparison (2026-10-29; numeric result superseded by the 2026-11-03 calibration update): passing calibrated-FK matrix tests and the +1.25 m translation test does not establish parity with the simulator tooth. SY135 calibration lengths differ from the current visual/physics geometry; datum subtraction cannot remove angle-dependent error. A resource-FK comparison through the actual QmlCanMapper/elevation code yields a −5.791 mm relative-height discrepancy for boom +10° from neutral (level chassis, native bucket). This is not a live-game sample or a global error bound. See `docs/elevation-guidance.md` for the comparison and attachment/polling limitations.
