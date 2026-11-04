@@ -222,16 +222,24 @@ pixi run python backend/scripts/sync_sy205_joint_contract.py [--check]
 
 ## 4. Validation / Error Matrix
 
-SY135NEO slew-height correction (user requirement, 2026-11-03): retain the
+Superseded: SY135NEO slew-height-only correction (2026-11-03) retained the
 imported upper_structure_link local Y (0.921546 m), as before commit 60fc6d6.
 Sharing SY135 physics does not imply identical mesh assembly offsets: replacing
 this height with SY135's 0.4165 m lowers the upper mesh into the undercarriage.
-MotionPresentation preserves that imported Y while retaining the other shared
-pivot alignment. Visual descendants and visual soil/contact queries inherit
-the restored height; the shared physics rig remains unchanged. Evidence:
+That partial correction retained the other shared pivot alignment and left the
+boom root misassembled. It is superseded by the full visual restoration below. Evidence:
 sy135neo_visual_manifest.json frame contract and sy135_physics_rig.json upper
 rest transform. The earlier claim that all visual/control teeth coincide under
 the full pivot override is superseded for this requested visual offset.
+
+Confirmed requirement (2026-11-03): restore the complete NEO visual assembly to
+before 60fc6d6, not only the slew height. MotionPresentation now preserves all
+imported parent-local transforms (slew, boom, arm, bucket), using authority
+frames only for joint rotation deltas. The shared SY135 physics rig remains;
+visual contact/query descendants follow the restored imported hierarchy.
+Do not replace NEO visual origins with SY135 physics anchors: their mesh
+assembly coordinates differ. Evidence: removal of 60fc6d6's visual override
+and sy135neo_switch_smoke.gd checks against the visual manifest across poses.
 
 ### Automatic local-axis work (observed, 2026-10-22)
 

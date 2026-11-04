@@ -58,9 +58,18 @@ func _run() -> void:
 	if _check(presentation.get_bucket_contact_world() is Vector3, "SY135-NEO bucket-tip contact is unavailable") != 0:
 		return _finish(host, 1)
 	var fixture := _read_json(NEO_FIXTURE)
+	var manifest := _read_json("res://resources/visual/sy135neo_visual_manifest.json")
+	var frame_contracts: Dictionary = manifest["local_kinematics"]["frame_contracts"]
 	for pose_name in ["zero", "swing_positive_90", "boom_only", "arm_only", "bucket_only", "asymmetric"]:
 		if _check(presentation.apply_pose_for_test(fixture["poses"][pose_name]), "SY135-NEO pose failed: %s" % pose_name) != 0:
 			return _finish(host, 1)
+		for frame_name in frame_contracts:
+			var origin: Array = frame_contracts[frame_name]["parent_local_position"]
+			var expected := Vector3(float(origin[0]), float(origin[1]), float(origin[2]))
+			var node := presentation.get_frame_node(frame_name)
+			if _check(node.position.distance_to(expected) < 0.00001,
+					"NEO imported visual origin changed: %s in %s" % [frame_name, pose_name]) != 0:
+				return _finish(host, 1)
 
 	# Round-trip back to SY135 and forward again: both must stay singular.
 	client.model_changed.emit("sy135")
