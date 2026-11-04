@@ -67,6 +67,8 @@ var _input_focused := true
 var _jolt_hint_status := "unavailable"
 var _base_local_transform := Transform3D.IDENTITY
 var _jolt_runtime: JoltChassisTrackRuntime
+var _spawn_support_generation := -1
+var _spawn_support_pending := false
 var _use_test_commands := false
 var _test_commands := Vector2.ZERO
 var _test_wheel_commands := Vector4.ZERO
@@ -315,6 +317,8 @@ func get_status_snapshot() -> Dictionary:
 	status["model_id"] = active_model_id
 	status["contract_error"] = contract_error
 	status["jolt_hint_status"] = _jolt_hint_status
+	status["spawn_support_pending"] = _spawn_support_pending
+	status["spawn_support_generation"] = _spawn_support_generation
 	status["ground_lift"] = (
 		{"enabled": false, "active": false, "reason": "jolt_authoritative_contact_response"}
 		if AuthorityProfile.writes_product_pose(authority_profile)
@@ -744,18 +748,8 @@ func _empty_authoritative_status() -> Dictionary:
 
 
 func _connect_runtime() -> void:
-	# Optional maps can spawn directly on voxel soil. Do not create a dynamic
-	# chassis until its initial support exists, or it falls into the loading soil.
-	var spawn_zone := get_node_or_null("../TerrainRoot/VoxelWorkZone") as VoxelWorkZone
-	if static_map_driving and spawn_zone != null and spawn_zone.initialize_on_ready \
-			and spawn_zone.layout.owns_world_xz(Vector2(map_spawn_position.x, map_spawn_position.z)):
-		while not spawn_zone.readiness.is_ready(spawn_zone.initial_ticket):
-			if not spawn_zone.last_error.is_empty():
-				contract_error = "voxel_spawn_support_unavailable: " + spawn_zone.last_error
-				return
-			await get_tree().physics_frame
-			if not is_inside_tree() or is_queued_for_deletion():
-				return
+	# Bind synchronously even while soil loads: model/reset signals must never
+	# race an outstanding startup coroutine. The runtime holds its body frozen.
 	_motion_client = get_node_or_null(motion_client_path) as MotionClient
 	_product_session = get_node_or_null(product_session_path) as ProductSession
 	_motion_presentation = get_node_or_null(motion_presentation_path) as MotionPresentation
@@ -877,6 +871,7 @@ func _reset_motion() -> void:
 		var spawn := _authoritative_spawn_transform(descriptor) if descriptor != null else Transform3D.IDENTITY
 		_jolt_runtime.reset(spawn)
 		_jolt_runtime.set_bucket_ground_mode(_bucket_ground_mode)
+		_begin_spawn_support_wait()
 		_sync_visual_to_jolt_body()
 	else:
 		transform = Transform3D.IDENTITY
@@ -1053,6 +1048,8 @@ func _step_authoritative_chassis(delta: float) -> void:
 		_navigation_route.visible = false
 	if _jolt_runtime == null or not _jolt_runtime.configured:
 		return
+	if not _poll_spawn_support():
+		return
 	if controller_enabled and _input_focused:
 		if _assist_menu_open:
 			if Input.is_action_just_pressed("operator_assist") or Input.is_action_just_pressed("ui_cancel"):
@@ -1220,6 +1217,7 @@ func _configure_jolt_runtime(catalog_entry: Dictionary) -> bool:
 		_destroy_jolt_runtime()
 		return false
 	_payload_identity = maxi(_payload_identity, _jolt_runtime.get_bucket_payload_identity())
+	_begin_spawn_support_wait()
 	_jolt_runtime.set_external_digging_response_enabled(
 		digging_response_enabled and _digging_response.configured and not _bucket_ground_bypassed()
 	)
@@ -1228,6 +1226,42 @@ func _configure_jolt_runtime(catalog_entry: Dictionary) -> bool:
 		_jolt_runtime.set_equipment_assist_params("bucket_level", {"relaxed_attitude": true})
 		_jolt_runtime.set_equipment_assist_params("slope_grade", {"relaxed_attitude": true})
 	_on_jolt_post_step_snapshot(_jolt_runtime.get_post_step_snapshot())
+	return true
+
+
+func _spawn_voxel_zone() -> VoxelWorkZone:
+	if not static_map_driving:
+		return null
+	var zone := get_node_or_null("../TerrainRoot/VoxelWorkZone") as VoxelWorkZone
+	return zone if zone != null and zone.initialize_on_ready else null
+
+
+func _begin_spawn_support_wait() -> void:
+	var zone := _spawn_voxel_zone()
+	_spawn_support_generation = zone.readiness.generation if zone != null else -1
+	_spawn_support_pending = zone != null
+	if _jolt_runtime != null:
+		_jolt_runtime.set_spawn_support_pending(_spawn_support_pending)
+	# Query only on physics ticks: a just-rebuilt collision world has not yet
+	# published its new shapes during the synchronous model/reset transition.
+
+
+func _poll_spawn_support() -> bool:
+	var zone := _spawn_voxel_zone()
+	if zone != null and zone.readiness.generation != _spawn_support_generation:
+		# Also protect external world resets, not just ProductSession requests.
+		_reset_motion()
+	if not _spawn_support_pending:
+		return true
+	if zone != null and not zone.last_error.is_empty():
+		contract_error = "voxel_spawn_support_unavailable: " + zone.last_error
+		return false
+	if zone == null or not zone.is_spawn_support_ready(map_spawn_position):
+		return false
+	if contract_error.begins_with("voxel_spawn_support_unavailable:"):
+		contract_error = ""
+	_spawn_support_pending = false
+	_jolt_runtime.set_spawn_support_pending(false)
 	return true
 
 

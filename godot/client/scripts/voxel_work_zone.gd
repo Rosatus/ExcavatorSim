@@ -163,6 +163,55 @@ func get_voxel_tool() -> VoxelTool:
 	return terrain.get_voxel_tool() if terrain != null else null
 
 
+## Spawn admission checks actual collision coverage, not just a mesh receipt
+## or the zone-centre probe. The fixed margin covers every maintained chassis.
+func is_spawn_support_ready(world_position: Vector3, margin_m: float = 6.0) -> bool:
+	if not initialize_on_ready:
+		return true
+	var lower := Vector2(maxf(world_position.x - margin_m, layout.MIN_WORLD.x - SUPPORT_APRON_M + 0.05),
+		maxf(world_position.z - margin_m, layout.MIN_WORLD.z - SUPPORT_APRON_M + 0.05))
+	var upper := Vector2(minf(world_position.x + margin_m, layout.MAX_WORLD.x + SUPPORT_APRON_M - 0.05),
+		minf(world_position.z + margin_m, layout.MAX_WORLD.z + SUPPORT_APRON_M - 0.05))
+	if lower.x >= upper.x or lower.y >= upper.y:
+		return true
+	if terrain == null or not is_inside_tree() or not terrain.is_inside_tree() \
+			or not readiness.is_ready(initial_ticket):
+		return false
+	# Sample no farther apart than half a native mesh block (at most 1 m).
+	var spacing := minf(1.0, voxel_scale_m * WorkZoneConfig.MESH_BLOCK_SIZE_VOXELS * 0.5)
+	var x_steps := maxi(1, ceili((upper.x - lower.x) / spacing))
+	var z_steps := maxi(1, ceili((upper.y - lower.y) / spacing))
+	for x_index in range(x_steps + 1):
+		for z_index in range(z_steps + 1):
+			var point := Vector3(lerpf(lower.x, upper.x, float(x_index) / x_steps),
+				layout.INITIAL_SURFACE_Y, lerpf(lower.y, upper.y, float(z_index) / z_steps))
+			if not _spawn_collision_present(point):
+				return false
+	return true
+
+
+func _spawn_collision_present(point: Vector3) -> bool:
+	var local_point := point - layout.ORIGIN_WORLD
+	var expected_y: float = layout.INITIAL_SURFACE_Y + _generator.surface_height_m(local_point.x, local_point.z)
+	var query := PhysicsRayQueryParameters3D.create(
+		Vector3(point.x, layout.INITIAL_SURFACE_Y + 4.0, point.z),
+		Vector3(point.x, layout.MIN_WORLD.y - 1.0, point.z),
+		WorkZoneConfig.TERRAIN_COLLISION_LAYER)
+	query.collide_with_areas = false
+	var excluded: Array[RID] = []
+	# Props can overlap the soil. Their collision must not certify a missing
+	# voxel block; continue below them until this generation's terrain is hit.
+	for _attempt in 32:
+		query.exclude = excluded
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return false
+		if hit.get("collider") == terrain:
+			return absf(float(hit.position.y) - expected_y) <= 0.15
+		excluded.append(hit.rid)
+	return false
+
+
 ## Slope-cut preview sink: pushes the analytic profile into the bounded-soil
 ## material so the real terrain surface itself marks the soil a confirmed pass
 ## removes. Pure presentation — no voxel data is touched. Unknown keys are

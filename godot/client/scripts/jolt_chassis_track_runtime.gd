@@ -23,6 +23,7 @@ const CUT_ENGAGEMENT_SMOOTH_HZ := 6.0
 
 var configured := false
 var enabled := false
+var spawn_support_pending := false
 var model_id := ""
 var rig_id := ""
 var rig_version := ""
@@ -205,7 +206,7 @@ func set_solid_tool_mount(mount: Transform3D) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not configured or not has_body():
+	if not configured or not has_body() or spawn_support_pending:
 		return
 	_last_fixed_delta_s = maxf(delta, 0.001)
 	var started_usec := Time.get_ticks_usec()
@@ -361,6 +362,19 @@ func set_enabled(value: bool) -> void:
 		_race_wheel_solver.reset()
 		_left_effort_n = 0.0
 		_right_effort_n = 0.0
+
+
+## Lifecycle pause only stops commands; this loading barrier must also stop
+## gravity and wheel suspension until the new ground has physical support.
+func set_spawn_support_pending(value: bool) -> void:
+	spawn_support_pending = value
+	if not has_body():
+		return
+	if value:
+		stop_motion()
+	_body.freeze = value
+	if not value:
+		_body.sleeping = false
 
 
 ## Race mode swaps in a parallel solver pair tuned from the same descriptors;
@@ -971,6 +985,7 @@ func get_status_snapshot() -> Dictionary:
 	snapshot["authority_mode"] = AuthorityProfile.JOLT_AUTHORITATIVE
 	snapshot["configured"] = configured
 	snapshot["enabled"] = enabled
+	snapshot["spawn_support_pending"] = spawn_support_pending
 	snapshot["model_id"] = model_id
 	snapshot["rig_id"] = rig_id
 	snapshot["rig_version"] = rig_version
@@ -1022,6 +1037,7 @@ func _build_rig() -> bool:
 func _build_body() -> RigidBody3D:
 	var body := RigidBody3D.new()
 	body.name = "AuthoritativeChassisBody"
+	body.freeze = spawn_support_pending
 	body.mass = float(_dynamics["mass_kg"])
 	body.inertia = _vector3(_dynamics["inertia_diagonal_kg_m2"])
 	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM

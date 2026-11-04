@@ -15,10 +15,26 @@ Validate packed maps and profile transitions with `map_view_distance_test.gd`.
 
 Urban's spawn is on the filled voxel strip at (37.351578, 1.1, 29.245409),
 heading 90 degrees toward world -X. Spawn markers store ground height, not
-the settled chassis origin. For static-map spawns inside a voxel zone, chassis
-runtime connection waits for the initial collision ticket before creating the
-dynamic body; otherwise the vehicle falls into soil that is still loading and
-is displaced when collision appears.
+the settled chassis origin. The former startup-only wait for the initial
+collision ticket is superseded (2026-11-03): model switching created a new body
+before resetting soil and bypassed that wait. Static-map chassis now configure
+synchronously but remain frozen until the current voxel generation's initial
+ticket and actual collision coverage within a fixed 6 m spawn margin are ready.
+The grid is clipped to the voxel zone plus its support apron, samples at most
+1 m apart, and requires hits on the current terrain rather than props or retired
+terrain. Spawns outside the zone still wait when their margin overlaps it.
+Entirely disjoint static ground bypasses the voxel wait.
+
+`spawn_support_pending` is separate from lifecycle enabled/paused: it freezes
+gravity and suspends actuator processing. Initial activation, model changes,
+resets and generation changes all re-arm it; a newer request cannot reuse an
+old generation's receipt. Reset regenerates soil before resetting the chassis;
+model changes re-arm after soil regeneration in the same synchronous request.
+The machine may be visible while waiting, but cannot fall. Failed support stays
+frozen and exposes a contract error. `voxel_spawn_gate_test.gd` delays readiness
+deliberately, rejects receipts without collision, checks tracked/wheeled model
+switches and pending replacements, and verifies stable support after release
+using municipal-strip geometry without the optional art pack.
 
 Urban's strip is 63.2 by 5.55 m, centred at (55.4, 1.1, 30.225):
 X 23.8..87, Z 27.45..33. It extends 47.4 m toward the spawn's rear (+X).

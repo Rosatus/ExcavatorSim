@@ -131,10 +131,10 @@ func request_reset() -> bool:
 	lifecycle = LIFECYCLE_STOPPED
 	authority_epoch = _new_epoch()
 	generation += 1
-	if _chassis != null:
-		_chassis.reset_for_test()
 	if _excavation != null:
 		_excavation.reset_for_test()
+	if _chassis != null:
+		_chassis.reset_for_test()
 	_apply_lifecycle()
 	_emit_transition()
 	return true
@@ -172,6 +172,10 @@ func request_model_switch(model_id: String) -> bool:
 	generation += 1
 	if _excavation != null:
 		_excavation.reset_for_test()
+	if _chassis != null:
+		# Soil reset replaces collision asynchronously. Re-arm the spawn barrier
+		# against that new generation before this synchronous request returns.
+		_chassis.reset_for_test()
 	_apply_lifecycle()
 	model_changed.emit(active_model_id)
 	_emit_transition()
