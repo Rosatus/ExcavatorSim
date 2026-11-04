@@ -3,13 +3,16 @@ extends RefCounted
 
 ## Godot-owned, deterministic terrain authority.  Meshes are always derived
 ## from snapshots of these two Float32 layers.
-const ALGORITHM_VERSION := "godot-terrain-state-v3-construction-site"
+const ALGORITHM_VERSION := "godot-terrain-state-v4-level-work-zone"
 const DEFAULT_SEED := 24681357
 const DEFAULT_ROWS := 129
 const DEFAULT_COLUMNS := 129
 const DEFAULT_SPACING_M := 0.5
 const MAX_CELLS := 50000
 const WORK_PAD_HALF_EXTENT_M := 10.0
+## A level driving apron meets the voxel's initial grade without a height seam.
+const VOXEL_APRON_WIDTH_M := 6.0
+const VOXEL_APRON_BLEND_M := 4.0
 ## One-cell normal/seam halo published with every dirty rectangle so derived
 ## mesh/collider consumers can rebuild normals and shared chunk edges.
 const DIRTY_HALO_CELLS := 1
@@ -422,7 +425,12 @@ static func construction_site_baseline_height(position: Vector2) -> float:
 	var dz := maxf(absf(position.y) - WORK_PAD_HALF_EXTENT_M, 0.0)
 	var outside_distance := Vector2(dx, dz).length()
 	var context_weight := smoothstep(0.0, 3.0, outside_distance)
-	return _construction_site_context_offset(position) * context_weight
+	var zone_distance := Vector2(
+		maxf(maxf(VoxelWorkZoneConfig.MIN_WORLD.x - position.x, 0.0), position.x - VoxelWorkZoneConfig.MAX_WORLD.x),
+		maxf(maxf(VoxelWorkZoneConfig.MIN_WORLD.z - position.y, 0.0), position.y - VoxelWorkZoneConfig.MAX_WORLD.z)
+	).length()
+	var apron_weight := smoothstep(VOXEL_APRON_WIDTH_M, VOXEL_APRON_WIDTH_M + VOXEL_APRON_BLEND_M, zone_distance)
+	return _construction_site_context_offset(position) * context_weight * apron_weight
 
 
 static func _construction_site_context_offset(position: Vector2) -> float:

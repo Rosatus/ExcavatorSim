@@ -109,25 +109,35 @@ func _add_cue(parent: Node3D, kind: String, index: int, entry: Dictionary) -> vo
 	parent.add_child(cue, true)
 	match kind:
 		"barriers":
-			_add_mesh(cue, "Beam", _meshes["barrier_beam"], _materials["safety_orange"], Vector3(0.0, 0.9, 0.0))
-			_add_mesh(cue, "FootL", _meshes["barrier_foot"], _materials["safety_white"], Vector3(-0.85, 0.12, 0.0))
-			_add_mesh(cue, "FootR", _meshes["barrier_foot"], _materials["safety_white"], Vector3(0.85, 0.12, 0.0))
+			_add_mesh(cue, "Beam", _meshes["barrier_beam"], _materials["hazard_stripes"], Vector3(0.0, 0.82, 0.0))
+			for side in [-1.0, 1.0]:
+				_add_mesh(cue, "Foot", _meshes["barrier_foot"], _materials["rubber"], Vector3(side * 0.85, 0.06, 0.0))
+				_add_mesh(cue, "Upright", _meshes["barrier_post"], _materials["steel"], Vector3(side * 0.85, 0.5, 0.0))
+				_add_mesh(cue, "Reflector", _meshes["reflector"], _materials["safety_orange"], Vector3(side * 0.85, 1.05, 0.0))
 		"stakes":
 			_add_mesh(cue, "Stake", _meshes["stake"], _materials["stake_wood"], Vector3(0.0, 0.7, 0.0))
-			_add_mesh(cue, "Flag", _meshes["flag"], _materials["safety_orange"], Vector3(0.17, 1.2, 0.0))
+			_add_mesh(cue, "Flag", _meshes["flag"], _materials["safety_orange"], Vector3(0.02, 1.2, 0.0))
 		"route_markers":
-			_add_mesh(cue, "Cone", _meshes["cone"], _materials["safety_orange"], Vector3(0.0, 0.32, 0.0))
+			_add_mesh(cue, "Base", _meshes["cone_base"], _materials["rubber"], Vector3(0, 0.035, 0))
+			_add_mesh(cue, "Cone", _meshes["cone"], _materials["safety_orange"], Vector3(0.0, 0.38, 0.0))
+			_add_mesh(cue, "ReflectiveBand", _meshes["cone_band"], _materials["safety_white"], Vector3(0.0, 0.40, 0.0))
 		"track_marks":
 			_add_mesh(cue, "Mark", _meshes["track_mark"], _materials["track_mark"], Vector3(0.0, 0.025, 0.0), false)
 		"pipes":
-			var pipe := _add_mesh(cue, "Pipe", _meshes["pipe"], _materials["concrete"], Vector3(0.0, 0.38, 0.0))
+			var pipe := _add_mesh(cue, "Pipe", _meshes["pipe"], _materials["concrete"], Vector3(0.0, 0.40, 0.0))
 			pipe.rotation.x = PI * 0.5
 		"aggregate":
-			var aggregate := _add_mesh(cue, "Aggregate", _meshes["aggregate"], _materials["aggregate"], Vector3(0.0, 0.38, 0.0))
-			aggregate.scale = Vector3(1.2, 0.55, 1.0)
+			var aggregate := _add_mesh(cue, "Aggregate", _meshes["aggregate"], _materials["aggregate"], Vector3.ZERO)
+			aggregate.rotation.y = float(index) * 2.39996
+			aggregate.scale = Vector3(1.1 + float(index % 3) * 0.13, 0.8 + float(index % 2) * 0.2, 1.0)
 		"signs":
+			_add_mesh(cue, "Base", _meshes["sign_base"], _materials["rubber"], Vector3(0, 0.07, 0))
 			_add_mesh(cue, "Pole", _meshes["sign_pole"], _materials["steel"], Vector3(0.0, 1.0, 0.0))
-			_add_mesh(cue, "Board", _meshes["sign_board"], _materials["safety_orange"], Vector3(0.0, 1.85, 0.0))
+			_add_mesh(cue, "BoardFrame", _meshes["sign_board"], _materials["rubber"], Vector3(0.0, 1.85, 0.0))
+			var face := _add_mesh(cue, "WarningFace", _meshes["sign_board"], _materials["safety_yellow"], Vector3(0.0, 1.85, 0.045))
+			face.scale = Vector3(0.86, 0.86, 0.2)
+			_add_mesh(cue, "WarningStroke", _meshes["warning_stroke"], _materials["rubber"], Vector3(0, 1.88, 0.065))
+			_add_mesh(cue, "WarningDot", _meshes["warning_dot"], _materials["rubber"], Vector3(0, 1.65, 0.065))
 
 
 func _add_mesh(parent: Node3D, node_name: String, mesh_value: Mesh, material: Material, offset: Vector3, cast_shadow := true) -> MeshInstance3D:
@@ -152,18 +162,29 @@ func _ensure_resources() -> void:
 		"concrete": _material(Color("747875"), 0.93),
 		"aggregate": _material(Color("6d665a"), 0.98),
 		"steel": _material(Color("555d62"), 0.78),
+		"rubber": _material(Color("25292b"), 0.94),
+		"safety_yellow": _material(Color("efbd36"), 0.7),
+		"hazard_stripes": _hazard_material(),
 	}
+	(_materials["steel"] as StandardMaterial3D).metallic = 0.65
 	_meshes = {
-		"barrier_beam": _box(Vector3(2.5, 0.34, 0.22)),
-		"barrier_foot": _box(Vector3(0.62, 0.18, 0.72)),
+		"barrier_beam": _box(Vector3(2.35, 0.30, 0.075)),
+		"barrier_foot": _box(Vector3(0.42, 0.12, 0.68)),
+		"barrier_post": _box(Vector3(0.065, 0.85, 0.065)),
+		"reflector": _cylinder(0.07, 0.07, 12),
 		"stake": _cylinder(0.045, 1.4, 8),
-		"flag": _box(Vector3(0.34, 0.22, 0.025)),
-		"cone": _cone(0.26, 0.62, 12),
+		"flag": _flag_mesh(),
+		"cone": _cone(0.23, 0.62, 24),
+		"cone_base": _box(Vector3(0.56, 0.07, 0.56)),
+		"cone_band": _cone_band(),
 		"track_mark": _box(Vector3(0.52, 0.025, 1.05)),
-		"pipe": _cylinder(0.34, 2.4, 20),
-		"aggregate": _sphere(0.65, 12, 8),
+		"pipe": _tube_mesh(0.4, 0.30, 2.4, 24),
+		"aggregate": _aggregate_mesh(),
 		"sign_pole": _cylinder(0.055, 2.0, 10),
-		"sign_board": _box(Vector3(1.45, 0.85, 0.08)),
+		"sign_base": _box(Vector3(0.65, 0.14, 0.55)),
+		"sign_board": _sign_mesh(),
+		"warning_stroke": _box(Vector3(0.075, 0.26, 0.015)),
+		"warning_dot": _box(Vector3(0.075, 0.075, 0.015)),
 	}
 
 
@@ -234,10 +255,109 @@ func _cone(radius: float, height: float, sides: int) -> CylinderMesh:
 	return mesh_value
 
 
-func _sphere(radius: float, radial_segments: int, rings: int) -> SphereMesh:
-	var mesh_value := SphereMesh.new()
-	mesh_value.radius = radius
-	mesh_value.height = radius * 2.0
-	mesh_value.radial_segments = radial_segments
-	mesh_value.rings = rings
+func _hazard_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """shader_type spatial;
+void fragment() {
+	float stripe = step(0.5, fract(UV.x * 8.0 + UV.y * 0.65));
+	ALBEDO = mix(vec3(0.88, 0.88, 0.78), vec3(0.88, 0.23, 0.035), stripe);
+	ROUGHNESS = 0.72;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	return material
+
+
+func _cone_band() -> CylinderMesh:
+	var mesh_value := CylinderMesh.new()
+	mesh_value.height = 0.14
+	# Follow the orange taper, lifted only 2 mm to avoid coplanar flicker.
+	mesh_value.bottom_radius = 0.035 + (0.69 - 0.33) / 0.62 * 0.195 + 0.002
+	mesh_value.top_radius = 0.035 + (0.69 - 0.47) / 0.62 * 0.195 + 0.002
+	mesh_value.radial_segments = 24
 	return mesh_value
+
+
+func _triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal := Vector3.ZERO) -> void:
+	var face_normal := (b - a).cross(c - a).normalized()
+	if normal != Vector3.ZERO and face_normal.dot(normal) < 0.0:
+		var swapped := b
+		b = c
+		c = swapped
+		face_normal = -face_normal
+	# Godot front faces use clockwise winding. Retain the outward lighting
+	# normal while reversing the mathematical cross-product vertex order.
+	for point in [a, c, b]:
+		tool.set_normal(face_normal if normal == Vector3.ZERO else normal)
+		tool.add_vertex(point)
+
+
+func _quad(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
+	_triangle(tool, a, b, c, normal)
+	_triangle(tool, a, c, d, normal)
+
+
+func _tube_mesh(outer: float, inner: float, length_m: float, sides: int) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in sides:
+		var a := TAU * float(index) / sides
+		var b := TAU * float(index + 1) / sides
+		var direction_a := Vector3(cos(a), 0, sin(a))
+		var direction_b := Vector3(cos(b), 0, sin(b))
+		var midpoint := (direction_a + direction_b).normalized()
+		var end := Vector3.UP * length_m * 0.5
+		_quad(tool, direction_a * outer - end, direction_b * outer - end,
+			direction_b * outer + end, direction_a * outer + end, midpoint)
+		_quad(tool, direction_a * inner - end, direction_b * inner - end,
+			direction_b * inner + end, direction_a * inner + end, -midpoint)
+		for sign_value in [-1.0, 1.0]:
+			var offset: Vector3 = end * float(sign_value)
+			_quad(tool, direction_a * outer + offset, direction_b * outer + offset,
+				direction_b * inner + offset, direction_a * inner + offset, Vector3.UP * sign_value)
+	return tool.commit()
+
+
+func _flag_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := Vector3(0, 0.12, 0)
+	var b := Vector3(0, -0.12, 0)
+	var tip := Vector3(0.38, 0.035, 0.035)
+	_triangle(tool, a, b, tip)
+	_triangle(tool, tip, b, a)
+	return tool.commit()
+
+
+func _sign_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corners := [Vector3(-0.6, -0.38, 0), Vector3(0.6, -0.38, 0), Vector3(0, 0.64, 0)]
+	var depth := Vector3(0, 0, 0.025)
+	_triangle(tool, corners[0] + depth, corners[1] + depth, corners[2] + depth, Vector3.BACK)
+	_triangle(tool, corners[0] - depth, corners[1] - depth, corners[2] - depth, Vector3.FORWARD)
+	for index in 3:
+		var a: Vector3 = corners[index]
+		var b: Vector3 = corners[(index + 1) % 3]
+		_quad(tool, a - depth, b - depth, b + depth, a + depth, (a + b).normalized())
+	return tool.commit()
+
+
+func _aggregate_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var top := Vector3(0.09, 0.56, -0.07)
+	for index in 12:
+		var a := TAU * float(index) / 12.0
+		var b := TAU * float(index + 1) / 12.0
+		var ra := 0.66 + 0.10 * sin(float(index) * 2.7)
+		var rb := 0.66 + 0.10 * sin(float(index + 1) * 2.7)
+		var lower_a := Vector3(cos(a) * ra, 0, sin(a) * ra)
+		var lower_b := Vector3(cos(b) * rb, 0, sin(b) * rb)
+		var upper_a := Vector3(cos(a) * ra * 0.58, 0.3 + 0.045 * sin(a * 3.0), sin(a) * ra * 0.58)
+		var upper_b := Vector3(cos(b) * rb * 0.58, 0.3 + 0.045 * sin(b * 3.0), sin(b) * rb * 0.58)
+		_triangle(tool, lower_a, upper_a, upper_b)
+		_triangle(tool, lower_a, upper_b, lower_b)
+		_triangle(tool, upper_a, top, upper_b)
+	return tool.commit()

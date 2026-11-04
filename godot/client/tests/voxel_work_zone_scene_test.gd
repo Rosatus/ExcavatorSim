@@ -22,8 +22,16 @@ func _run() -> void:
 	if not await _wait_zone_ready(zone):
 		quit(_fail("initial voxel collision becomes ready"))
 		return
-	if boundary.get_child_count() != 5:
-		quit(_fail("retaining boundary has five entrance-aware segments"))
+	if boundary.get_child_count() != 4:
+		quit(_fail("work-zone boundary has four ground lines"))
+		return
+	for child in boundary.get_children():
+		if not child is MeshInstance3D or not child.mesh is BoxMesh \
+				or child.mesh.size.y > 0.03 or child.position.y > 0.04:
+			quit(_fail("boundary markers stay flat on the initial ground"))
+			return
+	if not boundary.find_children("*", "CollisionObject3D", true, false).is_empty():
+		quit(_fail("boundary lines never block machines"))
 		return
 	var voxel_hit := _ray(Vector2(0.0, 16.0))
 	if voxel_hit.is_empty() or not _has_voxel_ancestor(voxel_hit.get("collider") as Node):

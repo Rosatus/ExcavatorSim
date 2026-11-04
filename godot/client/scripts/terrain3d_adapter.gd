@@ -9,6 +9,8 @@ extends Node3D
 ## custom TerrainRenderer/TerrainCollider path.
 signal backend_changed(active: bool)
 signal materialization_failed(message: String)
+signal presentation_materialized(snapshot: Dictionary, presentation: Dictionary)
+signal presentation_boundary_patched(snapshot: Dictionary)
 
 const TERRAIN_CLASS := "Terrain3D"
 const REGION_CLASS := "Terrain3DRegion"
@@ -443,6 +445,7 @@ func _materialize_snapshot(snapshot: Dictionary) -> bool:
 	# Dressing is rebuilt only on the full path so ordinary revisions keep the
 	# site dressing nodes stable.
 	_update_dressing(presentation)
+	presentation_materialized.emit(snapshot, presentation)
 	_configure_collision()
 	last_error = ""
 	return true
@@ -565,7 +568,10 @@ func _can_patch(snapshot: Dictionary) -> bool:
 ## only edited regions through Terrain3DData.update_maps(). The previous native
 ## surface stays visible throughout; on failure the caller retries fully.
 func _patch_snapshot(snapshot: Dictionary) -> bool:
-	return _patch_snapshot_on(_terrain_node, snapshot, true)
+	var patched := _patch_snapshot_on(_terrain_node, snapshot, true)
+	if patched:
+		presentation_boundary_patched.emit(snapshot)
+	return patched
 
 
 func _patch_snapshot_on(target: Node3D, snapshot: Dictionary, count_patch: bool) -> bool:

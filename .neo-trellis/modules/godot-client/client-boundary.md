@@ -2107,11 +2107,27 @@ into Terrain3D.
 - Native demo dressing is an explicit adapter opt-in and defaults false. Product
   runs create no Terrain3D rocks, grass particles, trees, or foliage, and keep
   world background off. Shared code-native `ConstructionSiteDressing` remains.
-- `godot-terrain-state-v3-construction-site` initializes one 64 m authoritative
-  surface: a level central 20 m work pad plus deterministic outer grades/spoil.
-  The visible construction map and `TerrainCollider` derive the same complete
-  footprint; presentation-only ground beyond the support grid is forbidden.
+- Superseded baseline: `godot-terrain-state-v3-construction-site` initialized
+  a level central 20 m pad plus outer grades/spoil. The user requested a level
+  surround for the voxel work zone on 2026-11-04. The current
+  `godot-terrain-state-v4-level-work-zone` retains the 64 m authority grid and
+  central pad, adds a level 6 m apron around the training voxel rectangle at
+  its initial grade, and blends to the remote context over the next 4 m.
   Stable/loose edits and reset semantics remain unchanged after initialization.
+- Visible ground must have matching support. The former claim that all native
+  presentation was inside the authority grid was incorrect: region-aligned
+  Terrain3D extends beyond +/-32 m, and the fallback foundation is larger still.
+  `TerrainWorld/TrainingGroundCollision` derives exterior shapes from the actual
+  native presentation map or the visible foundation box, excluding both the
+  logical grid and voxel rectangle. The foundation shader discards those same
+  rectangles so it cannot show a false floor through excavated soil.
+  Terrain3D full imports and boundary patches
+  synchronize this exterior; ordinary interior edits do not rebuild it. Surface
+  switches disable the hidden representation's shapes. Optional maps never
+  create the training owner, and Jolt accepts only its active owned body for
+  track/wheel support after the separate static-map ownership branch.
+  Evidence: `training_ground_collision_test.gd` checks native height agreement,
+  foundation coverage, hole exclusions, switching, reset and support admission.
 - The optional diagnostic/demo dressing seam is bounded to 18 official rocks
   outside the logical rectangle and grass particles with a 12 m central
   exclusion radius. It is created only when

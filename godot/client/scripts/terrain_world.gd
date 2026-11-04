@@ -3,6 +3,8 @@ extends Node3D
 
 signal world_reset(world_generation: int)
 
+const TrainingGroundCollision = preload("res://scripts/training_ground_collision.gd")
+
 const BACKEND_TERRAIN3D := "terrain3d"
 const BACKEND_FALLBACK := "soil_shader"
 const OVERRIDE_NONE := "none"
@@ -26,6 +28,7 @@ const FALLBACK_SYNC_FAILED := "fallback_sync_failed"
 @export var terrain_backend := "terrain3d"
 
 var terrain_state: TerrainState
+var training_ground_collision: Node3D
 @onready var terrain_renderer := get_node_or_null("TerrainMesh") as TerrainRenderer
 @onready var terrain3d_adapter := get_node_or_null(terrain3d_adapter_path) as Terrain3DAdapter
 @onready var foundation_ground := get_node_or_null(foundation_ground_path) as MeshInstance3D
@@ -43,6 +46,15 @@ var _fallback_sync_failure_count := 0
 
 
 func _ready() -> void:
+	# Optional maps hide training terrain before children initialize; they own
+	# their own static ground and must never inherit these exterior shapes.
+	if is_visible_in_tree():
+		training_ground_collision = TrainingGroundCollision.new()
+		training_ground_collision.name = "TrainingGroundCollision"
+		add_child(training_ground_collision)
+		if terrain3d_adapter != null:
+			terrain3d_adapter.presentation_materialized.connect(training_ground_collision.rebuild_native)
+			terrain3d_adapter.presentation_boundary_patched.connect(training_ground_collision.update_native_boundary)
 	terrain_state = TerrainState.new(terrain_seed, terrain_rows, terrain_columns, terrain_spacing_m)
 	if terrain3d_adapter != null and not terrain3d_adapter.backend_changed.is_connected(_on_terrain3d_backend_changed):
 		terrain3d_adapter.backend_changed.connect(_on_terrain3d_backend_changed)
@@ -253,6 +265,8 @@ func _commit_fallback_surface(reason: String) -> void:
 		foundation_ground.visible = _configured_backend() == BACKEND_TERRAIN3D or _presentation_override == OVERRIDE_TEST_GRID
 	if terrain3d_adapter != null:
 		terrain3d_adapter.deactivate_native_for_test()
+	if training_ground_collision != null:
+		training_ground_collision.use_foundation(_latest_snapshot, foundation_ground)
 	_active_backend = BACKEND_FALLBACK
 	_fallback_reason = reason
 	_switching_surface = false
@@ -264,6 +278,8 @@ func _commit_native_surface() -> void:
 		terrain_renderer.visible = false
 	if foundation_ground != null:
 		foundation_ground.visible = false
+	if training_ground_collision != null:
+		training_ground_collision.use_native()
 	_active_backend = BACKEND_TERRAIN3D
 	_fallback_reason = ""
 	_switching_surface = false

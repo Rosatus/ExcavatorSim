@@ -1480,6 +1480,11 @@ func _accept_track_support_hit(hit: Dictionary) -> Dictionary:
 			hit["support_source"] = "static_map"
 			return hit
 		return {}
+	if collider is Node and _terrain_world != null:
+		var exterior := _terrain_world.training_ground_collision
+		if is_instance_valid(exterior) and exterior.owns_collider(collider):
+			hit["support_source"] = "training_exterior"
+			return hit
 	if collider is Node and _terrain_collider != null and _terrain_collider.is_ancestor_of(collider as Node):
 		hit["support_source"] = "terrain_collider"
 		return hit

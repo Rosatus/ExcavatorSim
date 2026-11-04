@@ -139,8 +139,9 @@ func build_worksite_layout(maps: Dictionary) -> Dictionary:
 		(result["track_marks"] as Array).append(_layout_entry(Vector2(1.15, z), maps, 0.0))
 	for layer in 2:
 		for column in 3:
-			var offset := Vector2(float(column) * 1.45, float(layer) * 0.78)
-			(result["pipes"] as Array).append(_layout_entry(Vector2(-22.0, 18.0) + offset, maps, PI * 0.5))
+			# Two tidy rows of hollow pipes, with clear ends and no intersections.
+			var offset := Vector2(float(column) * 1.0, float(layer) * 2.8)
+			(result["pipes"] as Array).append(_layout_entry(Vector2(-22.0, 18.0) + offset, maps, 0.0))
 	for offset in [Vector2.ZERO, Vector2(1.4, 0.3), Vector2(-1.2, 0.5), Vector2(0.6, 1.2), Vector2(-0.5, 1.4)]:
 		(result["aggregate"] as Array).append(_layout_entry(Vector2(20.5, -18.5) + offset, maps, 0.0))
 	(result["signs"] as Array).append(_layout_entry(Vector2(-18.0, 13.0), maps, PI * 0.5))

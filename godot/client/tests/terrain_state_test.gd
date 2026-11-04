@@ -1,6 +1,7 @@
 extends SceneTree
 
 const MAIN_SCENE := "res://scenes/main.tscn"
+var _test_renderers: Array[TerrainRenderer] = []
 
 
 func _init() -> void:
@@ -19,13 +20,15 @@ func _run() -> void:
 		result = _test_incremental_renderer_patch()
 	if result == 0:
 		result = await _test_scene_integration()
+	for renderer in _test_renderers:
+		renderer.free()
 	quit(result)
 
 
 func _test_repeatability_and_layers() -> int:
 	var first := TerrainState.new(77)
 	var second := TerrainState.new(77)
-	if String(first.surface_snapshot()["algorithm_version"]) != "godot-terrain-state-v3-construction-site":
+	if String(first.surface_snapshot()["algorithm_version"]) != "godot-terrain-state-v4-level-work-zone":
 		return _fail("site-wide authoritative baseline advances the terrain algorithm identity")
 	if first.rows != 129 or first.columns != 129 or first.origin_xz != Vector2(-32.0, -32.0):
 		return _fail("default logical terrain covers the visible 64 m construction site")
@@ -37,6 +40,9 @@ func _test_repeatability_and_layers() -> int:
 			return _fail("authoritative support reaches every side of the visible site")
 	if is_zero_approx(first.sample_surface_bilinear_at(Vector2(-18.0, -13.0))):
 		return _fail("outer construction context is part of authoritative terrain height")
+	for point in [Vector2(-16, 8), Vector2(16, 40), Vector2(-22, 24), Vector2(22, 24), Vector2(0, 2), Vector2(0, 46)]:
+		if not is_zero_approx(TerrainState.construction_site_baseline_height(point)):
+			return _fail("six-metre voxel apron shares the initial soil grade")
 	for state in [first, second]:
 		if not state.enqueue_brush(1, Vector2(0.0, 0.0), 1.5, 0.25):
 			return _fail("valid fill command queues")
@@ -83,6 +89,7 @@ func _test_reset_and_renderer_generation() -> int:
 	state.enqueue_brush(1, Vector2.ZERO, 1.0, 0.3)
 	state.step_fixed()
 	var renderer := TerrainRenderer.new()
+	_test_renderers.append(renderer)
 	if not renderer.queue_snapshot(state.surface_snapshot()) or not renderer.apply_pending():
 		return _fail("renderer applies a copied current snapshot")
 	if not _terrain_mesh_front_faces_up(renderer):
@@ -204,6 +211,7 @@ func _test_dirty_bounds_contract() -> int:
 func _test_incremental_renderer_patch() -> int:
 	var state := TerrainState.new(87)
 	var renderer := TerrainRenderer.new()
+	_test_renderers.append(renderer)
 	if not renderer.queue_snapshot(state.surface_snapshot()) or not renderer.apply_pending():
 		return _fail("renderer performs the initial full build")
 	var full_identity := renderer.get_applied_identity()
@@ -297,6 +305,11 @@ func _test_scene_integration() -> int:
 	if terrain_world.terrain_state == null or terrain_mesh.mesh == null:
 		scene.queue_free()
 		return _fail("TerrainWorld builds a visible derived mesh")
+	var zone := scene.get_node("TerrainRoot/VoxelWorkZone") as VoxelWorkZone
+	for frame in 1200:
+		if zone.readiness.is_ready(zone.initial_ticket):
+			break
+		await physics_frame
 	scene.queue_free()
 	await process_frame
 	print("Terrain state and renderer contracts passed.")

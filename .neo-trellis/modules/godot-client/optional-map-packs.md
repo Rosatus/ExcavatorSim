@@ -1,5 +1,24 @@
 # Optional map packs
 
+Training perimeter update (2026-11-04): `VoxelWorkZoneBoundary` now creates
+four flat yellow ground lines (no collision, posts or walls), replacing the
+former five raised wall-like meshes and entrance gap. Training grade is flat
+through the voxel zone and its 6 m surroundings, with a 4 m smooth transition
+to distant terrain. This uses training TerrainState/presentation data only;
+independent map layouts and starter-pit generators retain their own grades.
+Training exterior collision is owned by TerrainWorld and follows the active
+native/fallback surface; optional maps hide the training world before `_ready`
+so they do not inherit this support. See client-boundary.md for the ownership
+and native-region coverage correction.
+
+Training dressing uses shared procedural meshes/materials: connected striped
+barriers, pennant stakes, reflective cones, hollow concrete pipes, triangular
+warning signs and faceted aggregate mounds. The six pipes use two rows at
+2.8 m spacing and 1 m between columns, aligned along Z, outside the voxel
+footprint. They remain visual-only and obey existing quality category/shadow
+budgets. `dressing_geometry_test.gd` checks bores, winding, parts, placement
+separation and profile behavior; appearance is human-reviewed.
+
 Construction source assets live in the independent `godot/worldbuilding/construction` project, never inside the client asset tree. Scoped LFS rules cover its binary source files. Runtime data uses `res://maps/construction/`; the optional pack must not override host settings, addons or global script classes.
 
 `MapCatalog` mounts `<executable-directory>/maps/construction.pck` with replacement disabled (editor: `godot/dist/maps`). Main-scene `main_map.gd` configures the chosen map before child initialization. Switching reloads the scene with a retained model ID and clears SceneTree menu pause; missing packs leave training usable. UI confirmation follows the same ownership policy as destructive model/reset actions.
