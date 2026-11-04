@@ -289,6 +289,16 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	scale_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	scale_hint.add_theme_color_override("font_color", GameSkin.MUTED)
 	video.add_child(scale_hint)
+	video.add_child(section_heading("画面重建", variant))
+	var reconstruction_selector := OptionButton.new()
+	reconstruction_selector.name = "ReconstructionSelector"
+	reconstruction_selector.custom_minimum_size.y = 42
+	video.add_child(reconstruction_selector)
+	var reconstruction_hint := Label.new()
+	reconstruction_hint.text = "自动：低于 100% 时使用 FSR 2，100% 时使用原生渲染。手动选择 FSR 2 可在 100% 时使用时序重建，不保证提升帧率。"
+	reconstruction_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reconstruction_hint.add_theme_color_override("font_color", GameSkin.MUTED)
+	video.add_child(reconstruction_hint)
 	var video_settings_status := Label.new()
 	video_settings_status.name = "VideoSettingsStatus"
 	video_settings_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -314,7 +324,7 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	if not nav.is_empty():
 		nav[0].set_pressed_no_signal(true)
 	old.get_parent().queue_free()
-	return {"root": root, "panel": panel, "resume": resume, "tabs": tabs, "hardware": hardware, "atmosphere": atmosphere, "coupler_selector": coupler_selector, "attachment_selector": attachment_selector, "map_selector": map_selector, "theme_selector": theme_selector, "elevation_toggle": elevation_toggle, "window_mode_selector": window_mode_selector, "fps_limit_selector": fps_limit_selector, "quality_selector": quality_selector, "render_scale_selector": render_scale_selector, "video_settings_status": video_settings_status, "nav": nav, "page_title": page_title, "backdrop": backdrop, "boot": {"rail": boot_rail, "right": boot_right, "fade": boot_fade}, "variant": variant}
+	return {"root": root, "panel": panel, "resume": resume, "tabs": tabs, "hardware": hardware, "atmosphere": atmosphere, "coupler_selector": coupler_selector, "attachment_selector": attachment_selector, "map_selector": map_selector, "theme_selector": theme_selector, "elevation_toggle": elevation_toggle, "window_mode_selector": window_mode_selector, "fps_limit_selector": fps_limit_selector, "quality_selector": quality_selector, "render_scale_selector": render_scale_selector, "reconstruction_selector": reconstruction_selector, "video_settings_status": video_settings_status, "nav": nav, "page_title": page_title, "backdrop": backdrop, "boot": {"rail": boot_rail, "right": boot_right, "fade": boot_fade}, "variant": variant}
 
 static func section_heading(text: String, variant: String) -> Control:
 	var label := Label.new()

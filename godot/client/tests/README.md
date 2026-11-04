@@ -93,6 +93,13 @@ Game menu and HUD: run `operator_ui_test.gd` and `control_input_hud_test.gd` for
 
 `video_settings_test.gd` uses an isolated preference file to check the video-before-advanced page order in all themes, quality presets, independent render scales, FPS/window preferences, scene reloads, diagnostic-mode restoration, legacy/invalid settings and visible save failures. It verifies that the real user preferences remain unchanged. Headless assertions do not establish upscaler image quality or GPU performance; compare medium/100%, low/100% and performance/75% on the target Vulkan machine for those criteria.
 
+The same test checks auto/FSR 1/FSR 2 across all five scales, actual Viewport
+settings, algorithm persistence/migration, preset preservation and test-mode
+locking. A normal Vulkan Forward+ invocation supplies functional GPU smoke
+coverage (including FSR 2 at 100%); it does not judge image quality or speed.
+`performance_quality_test.gd` covers backend fallback policy and requested/actual
+reconstruction metadata in captures. Target-machine FSR 2 comparisons are deferred.
+
 `performance_quality_test.gd` checks low-effect consumers, preset scaling defaults, scale validation, native UI/window dimensions, physics frequency, optional-map camera range and performance-capture quality metadata with isolated lightweight fixtures.
 
 Training ground: `training_ground_collision_test.gd` checks visible native and fallback exterior support, exact sampled heights, voxel-hole exclusion, actual chassis grounding beyond the logical grid, incremental edge synchronization, reset, hidden-map isolation and flat non-colliding boundary lines. `voxel_work_zone_scene_test.gd` retains soil readiness/reset checks. `terrain_state_test.gd` covers the level six-metre apron and deterministic terrain state. `dressing_geometry_test.gd` checks hollow pipe geometry/winding, connected prop parts, non-overlapping pipe placement and quality budgets. Human review owns seam appearance and improved prop appearance while driving in the training map.

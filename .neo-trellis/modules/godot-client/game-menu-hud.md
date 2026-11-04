@@ -31,7 +31,9 @@ navigation. Video exposes performance/low/balanced/high plus independent
 preset also resets it. Performance uses existing low effects without test-grid
 terrain. Canvas/HUD/window resolution remains native; RenderingDevice uses
 spatial FSR below 100 percent, with bilinear for headless/Compatibility or
-100 percent. Physics, soil and optional-map far-plane contracts are unchanged.
+100 percent. **Superseded for reconstruction selection by the FSR 2 contract
+below**; this describes the original accepted video-settings behavior.
+Physics, soil and optional-map far-plane contracts are unchanged.
 
 `operator_ui.cfg` retains `ui.quality_profile` and `ui.quality_before_test`;
 `video.render_scale` and `video.render_scale_before_test` preserve independent
@@ -44,6 +46,23 @@ quality snapshot initially and in periodic contexts. User acceptance was
 confirmed on 2026-11-04 ("验收完毕，归档"); raw target-machine performance
 measurements were not supplied, so no numerical speedup is claimed. See the
 [archived performance video PRD](../../prds/archive/2026-11-04-performance-video-settings/prd.md).
+
+### FSR 2 reconstruction (2026-11-04)
+
+Confirmed contract: [FSR 2 PRD](../../prds/archive/2026-11-04-fsr2/prd.md).
+Video adds `auto` / `fsr1` / `fsr2` reconstruction, independently persisted as
+`video.reconstruction_mode`. Missing/invalid values become `auto`. Forward+
+auto below 100% uses FSR 2; auto/FSR 1 at 100% use native rendering. Explicit
+FSR 2 also runs at 100%, without promising a speedup or enabling separate TAA.
+Presets reset scale as before but retain algorithm preference. Test mode
+disables both selectors and retains the algorithm, so leaving/reloading it
+restores the ordinary preference without a second algorithm backup field.
+Unsupported temporal requests fall back to FSR 1 on Mobile below 100%, otherwise
+bilinear/native; headless always uses bilinear. The request is preserved and
+fallback displayed. Quality snapshots (and existing capture metadata/contexts)
+include `reconstruction_mode`, actual `upscaler` (`bilinear`, legacy `fsr`, or
+`fsr2`) and `fallback_reason`. Target-machine image quality/performance review
+is explicitly deferred; functional verification does not establish a speedup.
 
 User preferences in `operator_ui.cfg` survive map scene reloads: audio mute
 (fresh-install default true), camera mode, quality profile and pre-test profile,

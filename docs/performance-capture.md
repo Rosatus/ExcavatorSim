@@ -42,6 +42,13 @@ data and expose a retry button; a new capture cannot silently replace unsaved da
   physics rate, relevant source hashes when available, capture bounds, units and
   measurement limitations. Source text may be unavailable in exported builds.
 
+Quality snapshots in metadata and periodic contexts include `reconstruction_mode`
+(`auto`, `fsr1`, `fsr2`), `render_scale`, actual `upscaler` (`bilinear`, `fsr`,
+`fsr2`) and `fallback_reason`. The legacy `fsr` value means FSR 1. At 100%,
+`bilinear` denotes native rendering; explicit FSR 2 can run at 100%. A saved
+request for FSR 2 alone is not evidence that it ran: inspect the actual mode
+and fallback reason. Headless always reports bilinear.
+
 Schema: `excavator-performance-capture-v1`. `frame_columns` describes each numeric
 row in `frames`; timing columns are milliseconds. `events` contains transactions
 and markers, and `contexts` contains low-rate state. `summary` excludes the first

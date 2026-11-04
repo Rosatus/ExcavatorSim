@@ -25,6 +25,7 @@ const CONFIG_SECTION_VIDEO := "video"
 const CONFIG_VIDEO_WINDOW_MODE := "window_mode"
 const CONFIG_VIDEO_FPS_LIMIT := "fps_limit"
 const VIDEO_QUALITY_PRESETS := {"performance": "高性能", "low": "低", "balanced": "中", "high": "高"}
+const VIDEO_RECONSTRUCTION_MODES := {"auto": "自动（默认）", "fsr1": "FSR 1", "fsr2": "FSR 2"}
 const WINDOW_MODE_FULLSCREEN := "fullscreen"
 const WINDOW_MODE_BORDERLESS := "borderless"
 const WINDOW_MODE_WINDOWED := "windowed"
@@ -722,6 +723,12 @@ func _configure_video_selectors() -> void:
 			scale_selector.add_item("渲染倍率：%d%%" % roundi(float(scale) * 100.0))
 			scale_selector.set_item_metadata(scale_selector.item_count - 1, scale)
 		scale_selector.item_selected.connect(_on_render_scale_selected)
+	var reconstruction_selector := _menu.get("reconstruction_selector") as OptionButton
+	if reconstruction_selector != null:
+		for mode in VIDEO_RECONSTRUCTION_MODES:
+			reconstruction_selector.add_item("画面重建：" + String(VIDEO_RECONSTRUCTION_MODES[mode]))
+			reconstruction_selector.set_item_metadata(reconstruction_selector.item_count - 1, mode)
+		reconstruction_selector.item_selected.connect(_on_reconstruction_selected)
 	var window_selector := _menu.get("window_mode_selector") as OptionButton
 	if window_selector != null:
 		window_selector.add_item("显示模式：窗口")
@@ -760,9 +767,20 @@ func _refresh_video_selectors() -> void:
 			for index in range(scale_selector.item_count):
 				if is_equal_approx(float(scale_selector.get_item_metadata(index)), _visual_quality.render_scale):
 					scale_selector.select(index)
+		var reconstruction_selector := _menu.get("reconstruction_selector") as OptionButton
+		if reconstruction_selector != null:
+			reconstruction_selector.disabled = test_mode
+			for index in range(reconstruction_selector.item_count):
+				if String(reconstruction_selector.get_item_metadata(index)) == _visual_quality.reconstruction_mode:
+					reconstruction_selector.select(index)
 		var status := _menu.get("video_settings_status") as Label
 		if status != null:
 			status.text = _video_settings_error
+			if not _visual_quality.fallback_reason.is_empty():
+				var actual := "原生渲染" if is_equal_approx(_visual_quality.render_scale, 1.0) else "双线性缩放"
+				if _visual_quality.upscaler == "fsr":
+					actual = "FSR 1"
+				status.text += "\n当前渲染环境不支持所选重建方式，已使用%s；保留原选择。" % actual
 			if test_mode:
 				status.text += "\n测试画质已启用；选择正式画质可退出测试模式。"
 			status.visible = not status.text.is_empty()
@@ -811,6 +829,18 @@ func _on_render_scale_selected(index: int) -> void:
 	_refresh_video_selectors()
 
 
+func _on_reconstruction_selected(index: int) -> void:
+	var selector := _menu.get("reconstruction_selector") as OptionButton
+	if _visual_quality == null or selector == null or _visual_quality.profile == "test":
+		return
+	if not _visual_quality.set_reconstruction_mode(String(selector.get_item_metadata(index))):
+		_video_settings_error = "画面重建应用失败，请重新选择。"
+		_refresh_video_selectors()
+		return
+	_save_quality_settings()
+	_refresh_video_selectors()
+
+
 func _save_quality_settings() -> void:
 	var config := ConfigFile.new()
 	config.load(preferences_path)
@@ -825,6 +855,7 @@ func _save_video_preferences(config: ConfigFile) -> void:
 		config.set_value(CONFIG_SECTION_UI, "quality_before_test", _quality_before_test)
 		config.set_value(CONFIG_SECTION_VIDEO, "render_scale", _visual_quality.render_scale)
 		config.set_value(CONFIG_SECTION_VIDEO, "render_scale_before_test", _render_scale_before_test)
+		config.set_value(CONFIG_SECTION_VIDEO, "reconstruction_mode", _visual_quality.reconstruction_mode)
 	var error := config.save(preferences_path)
 	_video_settings_error = "" if error == OK else "设置已应用，但保存失败；下次启动可能无法恢复。"
 	_refresh_video_selectors()
@@ -1054,6 +1085,7 @@ func get_control_for_test(id: String) -> Control:
 		"video_page": (_menu["tabs"] as TabContainer).get_tab_control(2),
 		"quality_selector": _menu.get("quality_selector"),
 		"render_scale_selector": _menu.get("render_scale_selector"),
+		"reconstruction_selector": _menu.get("reconstruction_selector"),
 		"video_settings_status": _menu.get("video_settings_status"),
 		"window_mode_selector": _menu.get("window_mode_selector"),
 		"fps_limit_selector": _menu.get("fps_limit_selector"),
@@ -2236,6 +2268,11 @@ func _load_menu_preferences() -> void:
 		if not VisualQualityController.PROFILES.has(quality):
 			quality = "balanced"
 		_visual_quality.apply_profile(quality)
+		var reconstruction_value: Variant = config.get_value(CONFIG_SECTION_VIDEO, "reconstruction_mode", "auto")
+		var reconstruction := "auto"
+		if reconstruction_value is String and VIDEO_RECONSTRUCTION_MODES.has(reconstruction_value):
+			reconstruction = reconstruction_value
+		_visual_quality.set_reconstruction_mode(reconstruction)
 		_visual_quality.set_render_scale(_valid_saved_render_scale(config.get_value(CONFIG_SECTION_VIDEO, "render_scale", 1.0), quality))
 		_apply_saved_video_settings()
 		_sync_test_graphics_toggle()

@@ -35,6 +35,19 @@ func check(value: bool, message: String) -> void:
 
 
 func _run() -> void:
+	# Exercise backend policy without pretending a headless viewport ran FSR.
+	for scale in VisualQualityController.RENDER_SCALES:
+		for mode in VisualQualityController.RECONSTRUCTION_MODES:
+			var forward := VisualQualityController.resolve_reconstruction(mode, scale, "forward_plus", false)
+			var expected := "fsr2" if mode == "fsr2" or (mode == "auto" and scale < 1.0) else ("fsr" if mode == "fsr1" and scale < 1.0 else "bilinear")
+			check(forward["upscaler"] == expected and forward["fallback_reason"] == "", "Forward+ policy %s/%s" % [mode, scale])
+			var mobile := VisualQualityController.resolve_reconstruction(mode, scale, "mobile", false)
+			check(mobile["upscaler"] == ("fsr" if scale < 1.0 else "bilinear"), "Mobile fallback %s/%s" % [mode, scale])
+			var compatibility := VisualQualityController.resolve_reconstruction(mode, scale, "gl_compatibility", false)
+			check(compatibility["upscaler"] == "bilinear", "Compatibility fallback %s/%s" % [mode, scale])
+			var headless := VisualQualityController.resolve_reconstruction(mode, scale, "forward_plus", true)
+			check(headless["upscaler"] == "bilinear", "Headless fallback %s/%s" % [mode, scale])
+	check(VisualQualityController.resolve_reconstruction("fsr2", 1.0, "mobile", false)["fallback_reason"] == "fsr2_requires_forward_plus", "native temporal request explains fallback")
 	var host := Node.new()
 	var environment := EnvironmentStub.new()
 	environment.name = "VisualEnvironment"
@@ -75,6 +88,9 @@ func _run() -> void:
 	check(quality.apply_profile("high") and quality.render_scale == 1.0, "ordinary preset resets scale to native")
 	check(quality.apply_profile("test") and terrain.test_mode and dressing.profile == "test", "test mode remains a separate terrain presentation")
 	check(quality.apply_profile("performance") and not terrain.test_mode, "normal preset exits test terrain")
+	check(quality.set_reconstruction_mode("fsr2"), "explicit FSR2 accepted")
+	check(not quality.set_reconstruction_mode("invalid") and quality.reconstruction_mode == "fsr2", "invalid mode preserves request")
+	check(quality.apply_profile("performance") and quality.reconstruction_mode == "fsr2", "preset preserves temporal preference")
 	if DisplayServer.get_name() == "headless":
 		check(quality.upscaler == "bilinear", "headless capture does not claim GPU FSR")
 	var capture := PerformanceCapture.new()
@@ -87,6 +103,9 @@ func _run() -> void:
 	capture._sample_context(Time.get_ticks_usec())
 	check(capture._contexts[-1]["visual_quality"]["render_scale"] == 0.67, "context tracks subsequent scale changes")
 	check(capture._contexts[-1]["visual_quality"].has("upscaler"), "context identifies actual upscaler")
+	check(capture._metadata["visual_quality"]["reconstruction_mode"] == "fsr2", "metadata includes requested reconstruction")
+	check(capture._contexts[-1]["visual_quality"]["reconstruction_mode"] == "fsr2", "context includes requested reconstruction")
+	check(capture._contexts[-1]["visual_quality"]["fallback_reason"] == quality.fallback_reason, "context includes fallback reason")
 	check(capture.stop_capture(), "capture serializes quality metadata")
 	DirAccess.remove_absolute(capture.last_path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://performance-quality-test"))
