@@ -32,6 +32,7 @@ code; this policy does not authorize removing SY205 or deliberately breaking it.
 
 - [Model Joint Semantics](model-joint-semantics.md) — SY135 reference, SY205 asset-axis adaptation, shared limits and physical-direction regression.
 - [CAN controller](can-controller.md) — loopback input, source arbitration, auxiliary mapping and controller settings; physical acceptance pending.
+- [External CAN tools](../external-can-tools.md) — Launcher/Adapter/Replay locations, repository boundaries and distribution entry points.
 
 - [Elevation guidance](../../../docs/elevation-guidance.md) — gateway-calculated relative tooth height, settings toggle and calibration HUD.
 

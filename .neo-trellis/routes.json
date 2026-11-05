@@ -2,6 +2,10 @@
   "version": 1,
   "routes": [
     {
+      "paths": ["docs/launcher-integration.md"],
+      "knowledge": [".neo-trellis/modules/external-can-tools.md"]
+    },
+    {
       "paths": [
         "assets/",
         "backend/",

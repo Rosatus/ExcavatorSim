@@ -11,6 +11,12 @@ the code scopes below. Verify implementation facts against current code.
 | [Backend](modules/backend/index.md) | backend/, protocol/, assets/ | Backend implementation; shared protocol and asset constraints also apply outside backend ownership |
 | [Godot client](modules/godot-client/index.md) | godot/client/, docs/godot-integration.md | Client implementation and integration contracts |
 | [CAN gateway](modules/can-gateway.md) | tools/can_gateway/ | CAN projection and per-model calibration migration |
+| [External CAN tools](modules/external-can-tools.md) | docs/launcher-integration.md | Launcher/Adapter/Replay repository navigation and local integration boundary |
+
+External repositories are outside this project's ownership: `C:/code/launcher`,
+its independent `tools/can_adapter` and `tools/can_replay`. Start with the external
+tools entry above, then the Launcher knowledge map. Local routes do not claim those
+repositories or the workspace junctions as ExcavatorSim source.
 
 Paths outside these routes are not yet mapped; inspect their relevant entry
 points and extend the map and routes together when their scope is established.
