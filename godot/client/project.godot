@@ -20,8 +20,8 @@ config/icon="res://icon.svg"
 [autoload]
 
 MapCatalog="*res://scripts/map_catalog.gd"
-CanInputRouter="*res://scripts/can_input_router.gd"
 CanTelemetryBridge="*res://scripts/can_telemetry_bridge.gd"
+CanInputRouter="*res://scripts/can_input_router.gd"
 LauncherSession="*res://scripts/launcher_session.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 
@@ -57,10 +57,6 @@ auto_reconnect=false
 3d/physics_engine="Jolt Physics"
 jolt_physics_3d/limits/max_bodies=32768
 common/physics_interpolation=true
-
-[rendering]
-
-rendering_device/driver.windows="vulkan"
 
 [simulation]
 
