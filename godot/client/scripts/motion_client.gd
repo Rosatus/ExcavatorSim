@@ -101,6 +101,9 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	var router := ControllerInputRouter.instance()
+	if router != null:
+		router.set_suspended("motion_focus", false)
 	disconnect_from_service()
 
 
@@ -246,6 +249,9 @@ func set_focused(focused: bool) -> void:
 	if _focused == focused:
 		return
 	_focused = focused
+	var router := ControllerInputRouter.instance()
+	if router != null:
+		router.set_suspended("motion_focus", not focused)
 	if not focused and _is_open():
 		_send_input(Vector4.ZERO, true, false)
 

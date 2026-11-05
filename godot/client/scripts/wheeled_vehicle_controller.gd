@@ -131,8 +131,8 @@ static func ensure_input_actions() -> void:
 
 static func read_machine_input() -> Vector4:
 	return Vector4(
-		Input.get_action_strength("wheel_forward") - Input.get_action_strength("wheel_reverse"),
-		float(Input.is_physical_key_pressed(KEY_SPACE)),
-		Input.get_action_strength("wheel_right") - Input.get_action_strength("wheel_left"),
-		Input.get_action_strength("wheel_drift")
+		ControllerInputRouter.action_strength("wheel_forward") - ControllerInputRouter.action_strength("wheel_reverse"),
+		ControllerInputRouter.action_strength("wheel_brake") if ControllerInputRouter.instance() != null and ControllerInputRouter.instance().runtime_enabled else float(Input.is_physical_key_pressed(KEY_SPACE)),
+		ControllerInputRouter.action_strength("wheel_right") - ControllerInputRouter.action_strength("wheel_left"),
+		ControllerInputRouter.action_strength("wheel_drift")
 	)

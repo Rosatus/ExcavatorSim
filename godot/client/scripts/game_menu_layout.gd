@@ -244,6 +244,8 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	guide.hide()
 	move(old.get_node("ControlHint"), controls)
 	move(old.get_node("AutomaticSoilHint"), controls)
+	var can_settings := preload("res://scripts/can_input_settings.gd").new()
+	controls.add_child(can_settings)
 	var hardware: PanelContainer = null
 	if not console:
 		hardware = PanelContainer.new()

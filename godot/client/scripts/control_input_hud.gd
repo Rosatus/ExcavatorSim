@@ -441,7 +441,7 @@ func refresh_input_state_for_test() -> void:
 	var wheel_actions: Dictionary = WHEEL_ACTIONS_PAD if _prompt_mode == "gamepad" else WHEEL_ACTIONS_KB
 	for action in _tiles:
 		var input_action: String = wheel_actions.get(action, action) if _wheeled else action
-		var active := InputMap.has_action(input_action) and Input.is_action_pressed(input_action)
+		var active := InputMap.has_action(input_action) and ControllerInputRouter.action_strength(input_action) > 0.0
 		var tile := _tiles[action] as Control
 		if bool(tile.get_meta("active", not active)) != active:
 			tile.set_meta("active", active)
@@ -466,8 +466,8 @@ func refresh_input_state_for_test() -> void:
 				break
 		if registered:
 			tilt = Vector2(
-				Input.get_axis(widget.axis_actions[1], widget.axis_actions[3]),
-				Input.get_axis(widget.axis_actions[0], widget.axis_actions[2]))
+				ControllerInputRouter.axis(widget.axis_actions[1], widget.axis_actions[3]),
+				ControllerInputRouter.axis(widget.axis_actions[0], widget.axis_actions[2]))
 		if tilt != widget.tilt:
 			widget.tilt = tilt
 			widget.queue_redraw()

@@ -1,0 +1,40 @@
+# CAN controller and input arbitration
+
+Confirmed requirements: [active PRD](../../prds/active/2026-11-05-can-controller-launcher/prd.md), confirmed 2026-11-05. Physical joystick acceptance is still pending; generated packets/headless passes do not prove physical polarity or control feel.
+
+## Observed implementation
+
+- `CanInputRouter` autoload (`can_input_router.gd`, class `ControllerInputRouter`) binds loopback UDP 29780; `EXCAVATOR_CAN_INPUT_PORT` overrides it. Headless runs disable binding/arbitration unless `EXCAVATOR_CAN_INPUT_ENABLE=1`; focused tests explicitly exercise the runtime boundary.
+- `ingest` validates version/type/device, session, integer sequence, booleans, finite normalized axis values, buttons and stale/invalid lists. It rejects duplicate/old sequence and retired sessions for this game process. Freshness uses local receive time with a 200ms limit. No CAN transmit API exists here.
+- Receive drain is bounded to 512 packets per update. If queued packets remain, discard the entire batch and all subsequent backlog through its tail, invalidate CAN freshness and arming, and wait for fresh neutral/operation. Applying a partially drained batch with a new local timestamp would incorrectly turn historical motion into fresh control. A focused UDP regression uses a small drain budget to reproduce this independently of OS socket buffer size.
+- Native keyboard/gamepad states are polled separately from their InputMap event definitions; CAN actions live in a separate dictionary. `action_strength`/`axis` centralize motion consumer reads; no synthetic `Input.action_press/release` is used. Menus retain native Input behavior.
+- `EquipmentCommandMapper`, `AttachmentInputMapper`, tracked/wheeled reads and HUD consume this boundary. Unit/headless legacy tests retain native Input fallback when the router is disabled.
+- Default four axes mirror existing ISO semantics. Track pedals are ignored for SY155W; wheel reads contain no CAN actions. Aux default left=tilt, right=rotate; selection switches choose boom_swing/boom_fold. Changed/missing/invalid selectors gate their auxiliary until a valid neutral sample; unsupported model/attachment functions do not fall back silently.
+- Source auto handoff requires a prior neutral sample and fresh deflection. Inactive held inputs are disarmed rather than queued for later takeover. Active nonzero source retains control. Manual lock preserves selected source while unavailable. Pause/focus/model/attachment changes invalidate arming. Assist-menu navigation freezes auto handoff; closing the assist menu resets arming.
+- Every attachment profile activation resets arming, including a tool change that retains the same tiltrotator capability. Profile application is lifecycle-scoped, not per-frame. Assist picker navigation reads native keyboard/gamepad actions independently of movement ownership, so a CAN owner cannot block menu navigation or steer the menu with a work-equipment axis.
+- `can_input_settings.gd` is composed into the Controls page by `game_menu_layout.gd`. Source mode, global CAN deadzone, axis reversal and default aux functions persist to `user://can_controller.cfg`. A root status label shows controller/mode/arming/connection; settings show raw axis, stale/invalid and diagnostic switch state.
+- Launcher integration reads `get_status_snapshot()` and may `reset_arming()` or `set_suspended(reason, enabled)`. Suspensions are named so unrelated owners cannot clear each other's gates.
+
+## Contracts / traps
+
+Do not inject CAN into global Input actions: CAN release must not release a key physically held by another source. Movement consumers must read through the router; menu actions deliberately remain native. A `connected` snapshot alone is not proof of every signal's validity. Invalid emergency-stop false is only decoder neutral placeholder, never a safety assertion; this PRD does not implement emergency-stop/engine/remote-mode interlocks.
+
+Controller neutral means input zero, not zero machine velocity. Native physics/inertia remain authoritative. Aux selector level is a continuous routing choice, not a reliable event stream. This snapshot protocol cannot promise delivery of every short button press.
+
+## Evidence
+
+`tests/can_input_router_test.gd` covers neutral handoff, held-source rejection, noise, basic signs, simultaneous axes, auxiliary selection/rearming, invalid/stale/duplicate/old/new sessions, timeout/reconnect, pause recovery, wheel isolation, source lock, unrelated Input preservation, real loopback UDP and actual equipment/attachment consumers, settings construction. `pad_layer_input_test.gd`, `control_input_hud_test.gd`, and `operator_ui_test.gd` passed after integration. No physical CAN input was used.
+
+Human acceptance: two USB modes, each main axis and both travel pedals neutral/full-range/both directions; applicable model aux selectors and polarity; model/attachment changes; neutral takeover and lock; unplug/reconnect; menu/focus/resume; inspect status/control settings readability. AC-15 stays pending until observed and recorded.
+
+Packaged integration evidence (2026-11-05): custom Windows release export at
+`C:/code/launcher/build/game/ExcavatorSim.exe` includes embedded PCK and adjacent
+`libterrain.windows.release.x86_64.dll`. `output/launcher/packaged_game_smoke.py`
+launches it headless with a unique Launcher session and dedicated loopback ports,
+receives ready `sy135neo` status with CAN receiver enabled, sends the scoped
+shutdown command, observes exiting and exit 0. No child processes were observed;
+the focused `launcher_session_test.gd` also asserts external mode refuses gateway
+spawn and destructive control. Results: `output/launcher/packaged-game-smoke.json`.
+This is functional packaging evidence, not GPU/terrain visual acceptance. Runtime
+reported existing terrain texture UID fallback and deprecated interpolation warnings,
+with no script/resource errors.

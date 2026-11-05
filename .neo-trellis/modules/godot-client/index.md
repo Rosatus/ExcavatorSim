@@ -31,6 +31,7 @@ code; this policy does not authorize removing SY205 or deliberately breaking it.
 
 
 - [Model Joint Semantics](model-joint-semantics.md) — SY135 reference, SY205 asset-axis adaptation, shared limits and physical-direction regression.
+- [CAN controller](can-controller.md) — loopback input, source arbitration, auxiliary mapping and controller settings; physical acceptance pending.
 
 - [Elevation guidance](../../../docs/elevation-guidance.md) — gateway-calculated relative tooth height, settings toggle and calibration HUD.
 
@@ -41,6 +42,7 @@ code; this policy does not authorize removing SY205 or deliberately breaking it.
 - [LandXML and DTM Guidance](../../../docs/landxml-dtm.md) — metric TIN import, current voxel surface measurement, four-view construction dashboard, cut/fill estimates and training designs.
 
 - [Client Boundary](client-boundary.md) — ownership, transport, derived terrain, and local physics rules.
+- [Launcher integration](../../../docs/launcher-integration.md) — external process ownership, session-scoped status/control and direct-launch compatibility.
 - [Godot MCP Development Tool](godot-mcp.md) — connection checks, safe editor automation, and cross-layer boundaries.
 - [Godot Motion Transport](motion-transport.md) — WebSocket handshake, JSON normalization, generation guards, input safety, and visual parity.
 - [Validation Budget](validation-budget.md) — risk-based Agent checks, human-owned visual/runtime review, escalation triggers, and rerun limits.

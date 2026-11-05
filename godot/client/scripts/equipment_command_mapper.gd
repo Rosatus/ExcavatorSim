@@ -55,16 +55,19 @@ func configure_model(model_id: String) -> bool:
 	var values := entry["semantic_to_joint_signs"] as Array
 	_signs = Vector4(float(values[0]), float(values[1]), float(values[2]), float(values[3]))
 	_model_id = model_id
+	var input_router := ControllerInputRouter.instance()
+	if input_router != null:
+		input_router.configure_model(model_id)
 	_last_error = ""
 	return true
 
 
 func read_operator_axes() -> Vector4:
 	return Vector4(
-		Input.get_axis("operator_swing_left", "operator_swing_right"),
-		Input.get_axis("operator_boom_lower", "operator_boom_raise"),
-		Input.get_axis("operator_arm_retract", "operator_arm_extend"),
-		Input.get_axis("operator_bucket_dump", "operator_bucket_curl"),
+		ControllerInputRouter.axis("operator_swing_left", "operator_swing_right"),
+		ControllerInputRouter.axis("operator_boom_lower", "operator_boom_raise"),
+		ControllerInputRouter.axis("operator_arm_retract", "operator_arm_extend"),
+		ControllerInputRouter.axis("operator_bucket_dump", "operator_bucket_curl"),
 	)
 
 

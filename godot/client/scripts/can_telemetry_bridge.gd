@@ -98,12 +98,25 @@ var _gateway_detached := false
 var _last_gateway_error := ""
 var _control_seq := 0
 var _last_segment_path := ""
+var _externally_managed := false
+var _external_gateway_enabled := true
 
 
 func _ready() -> void:
 	# Gateway supervision remains responsive in the pause menu.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_physics_priority = 110
+	_externally_managed = not OS.get_environment("EXCAVATOR_LAUNCHER_SESSION").is_empty()
+	_external_gateway_enabled = OS.get_environment("EXCAVATOR_LAUNCHER_MODE") != "simulation"
+	if _externally_managed:
+		auto_spawn = false
+		remote_host = "127.0.0.1"
+		remote_port = _environment_port("EXCAVATOR_GATEWAY_PORT", DEFAULT_PORT)
+		ack_port = _environment_port("EXCAVATOR_GATEWAY_ACK_PORT", DEFAULT_ACK_PORT)
+		web_port = _environment_port("EXCAVATOR_GATEWAY_WEB_PORT", DEFAULT_WEB_PORT)
+		if _external_gateway_enabled:
+			_ict_requested = true
+			_ensure_ack_bound()
 	if auto_spawn and DisplayServer.get_name() != "headless":
 		spawn_gateway()
 	elif auto_spawn:
@@ -119,8 +132,8 @@ func _ensure_ack_bound() -> bool:
 	_ack = PacketPeerUDP.new()
 	# The desired port may be held by a stale instance; scan a small range so
 	# the spawned gateway has a heartbeat destination we actually receive.
-	for offset in range(17):
-		if _ack.bind(ack_port + offset) == OK:
+	for offset in range(1 if _externally_managed else 17):
+		if _ack.bind(ack_port + offset, "127.0.0.1" if _externally_managed else "*") == OK:
 			_ack_port_bound = ack_port + offset
 			_ack_bound = true
 			return true
@@ -128,10 +141,12 @@ func _ensure_ack_bound() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if _externally_managed and not _external_gateway_enabled:
+		return
 	# Headless runs never auto-spawn; skipping the auto-bind keeps tests from
 	# squatting on the production heartbeat port. Tests opt in by spawning
 	# explicitly or calling _ensure_ack_bound() themselves.
-	var wants_ack := DisplayServer.get_name() != "headless" \
+	var wants_ack := _externally_managed or DisplayServer.get_name() != "headless" \
 		or _gateway_pid > 0 or _gateway_detached \
 		or _gateway_lifecycle != GatewayLifecycle.IDLE
 	if wants_ack and not _ack_bound \
@@ -166,7 +181,7 @@ func _exit_tree() -> void:
 	# Send SHUTDOWN via a throwaway peer: reusing _udp during teardown has
 	# crashed the engine (access violation after peer teardown began).
 	# Detached gateways have no pid to check but still own the control port.
-	if _gateway_pid > 0 or _gateway_detached:
+	if not _externally_managed and (_gateway_pid > 0 or _gateway_detached):
 		var peer := PacketPeerUDP.new()
 		peer.set_dest_address(remote_host, remote_port)
 		peer.put_packet(_build_control_packet(CMD_SHUTDOWN, 0))
@@ -183,7 +198,7 @@ func _heartbeat_fresh(window_ms := HEARTBEAT_TIMEOUT_MS) -> bool:
 
 
 func get_status() -> int:
-	if (_gateway_pid <= 0 and not _gateway_detached) \
+	if (not _externally_managed and _gateway_pid <= 0 and not _gateway_detached) \
 			or _gateway_lifecycle != GatewayLifecycle.IDLE \
 			or not _heartbeat_fresh():
 		return GatewayStatus.OFFLINE
@@ -253,6 +268,15 @@ func is_ict_connecting() -> bool:
 
 
 func set_ict_connected(enabled: bool) -> void:
+	if _externally_managed:
+		_ict_requested = enabled
+		if not enabled:
+			_ict_active = false
+			_ict_pending_seq = -1
+			_send_control(CMD_ICT_STOP)
+		elif is_gateway_online():
+			_activate_ict()
+		return
 	_ict_requested = enabled
 	if not enabled:
 		_ict_active = false
@@ -297,6 +321,8 @@ func trigger_timed_can() -> bool:
 
 
 func respawn_gateway() -> bool:
+	if _externally_managed:
+		return _request_external_restart()
 	if _gateway_lifecycle == GatewayLifecycle.STOPPING:
 		_restart_after_stop = true
 		return true
@@ -342,6 +368,8 @@ func is_gateway_restart_pending() -> bool:
 
 
 func is_gateway_restart_required() -> bool:
+	if _externally_managed:
+		return not is_gateway_online()
 	if _gateway_lifecycle in [GatewayLifecycle.STARTING, GatewayLifecycle.STOPPING]:
 		return false
 	# Heartbeats alone do not establish ownership: an older/external Gateway
@@ -431,6 +459,9 @@ func _with_compatibility_args(argv: PackedStringArray) -> PackedStringArray:
 
 
 func spawn_gateway() -> bool:
+	if _externally_managed:
+		_last_gateway_error = "Gateway 由 Launcher 管理，请在 Launcher 中启动或重新连接"
+		return false
 	_drain_ack_packets()
 	_last_heartbeat_ms = -1
 	_heartbeat_recording = false
@@ -462,6 +493,9 @@ func spawn_gateway() -> bool:
 
 
 func _begin_gateway_restart() -> void:
+	if _externally_managed:
+		_request_external_restart()
+		return
 	_ict_active = false
 	_ict_pending_seq = -1
 	_ict_active_seq = -1
@@ -480,6 +514,8 @@ func _begin_gateway_restart() -> void:
 
 
 func _service_gateway_lifecycle() -> void:
+	if _externally_managed:
+		return
 	var now_ms := Time.get_ticks_msec()
 	if _gateway_lifecycle == GatewayLifecycle.STARTING:
 		if _gateway_pid > 0 and not OS.is_process_running(_gateway_pid):
@@ -545,6 +581,8 @@ func _service_gateway_lifecycle() -> void:
 ## onefile bundles: the tracked pid is a bootloader whose child is the real
 ## gateway, so TerminateProcess alone orphans the child holding every port.
 func _kill_gateway_tree(pid: int) -> void:
+	if _externally_managed:
+		return
 	if pid <= 0:
 		return
 	if OS.get_name() == "Windows":
@@ -723,9 +761,17 @@ func _poll_heartbeats() -> void:
 		var packet := _ack.get_packet()
 		if packet.size() == 16 and _read_u32(packet, 0) == HEARTBEAT_MAGIC \
 				and packet[4] == PROTOCOL_VERSION:
+			if _externally_managed and not _heartbeat_fresh():
+				_ict_active = false
+				_ict_pending_seq = -1
+				_ict_active_seq = -1
 			_heartbeat_recording = (packet[5] & HEARTBEAT_FLAG_RECORDING) != 0
 			_last_heartbeat_ms = Time.get_ticks_msec()
-			if _gateway_pid <= 0:
+			if _externally_managed:
+				_gateway_detached = false
+				if _ict_requested:
+					_activate_ict()
+			elif _gateway_pid <= 0:
 				# Heartbeats flowing without a tracked process: an orphaned
 				# gateway child (or external instance) owns the ports — adopt
 				# it; SHUTDOWN still reaches it over the control socket.
@@ -772,6 +818,8 @@ func set_last_segment_path(path: String) -> void:
 
 
 func _send_control(cmd: int) -> int:
+	if _externally_managed and (not _external_gateway_enabled or cmd == CMD_SHUTDOWN):
+		return -1
 	if _udp == null:
 		_udp = PacketPeerUDP.new()
 	_udp.set_dest_address(remote_host, remote_port)
@@ -895,3 +943,34 @@ static func _pack_floats(values: Array) -> PackedByteArray:
 const FRAME_NAMES: Array[String] = [
 	"base_link", "upper_structure_link", "boom_link", "arm_link", "bucket_link",
 ]
+
+
+func is_externally_managed() -> bool:
+	return _externally_managed
+
+
+func external_gateway_reconnected() -> void:
+	if not _externally_managed or not _external_gateway_enabled:
+		return
+	_ict_requested = true
+	_ict_active = false
+	_ict_pending_seq = -1
+	_ict_active_seq = -1
+	_last_heartbeat_ms = -1
+
+
+func _request_external_restart() -> bool:
+	var launcher := get_node_or_null("/root/LauncherSession")
+	if launcher != null and launcher.has_method("request_gateway_restart"):
+		launcher.request_gateway_restart()
+		_last_gateway_error = "已请求 Launcher 重启 Gateway"
+		return true
+	_last_gateway_error = "Gateway 由 Launcher 管理，请使用 Launcher 重新连接"
+	return false
+
+
+static func _environment_port(name: String, fallback: int) -> int:
+	var value := OS.get_environment(name)
+	if value.is_valid_int() and value.to_int() > 0 and value.to_int() <= 65535:
+		return value.to_int()
+	return fallback

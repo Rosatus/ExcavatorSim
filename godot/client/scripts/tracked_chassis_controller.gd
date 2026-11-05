@@ -122,8 +122,8 @@ func _physics_process(delta: float) -> void:
 	var left := 0.0
 	var right := 0.0
 	if _input_focused:
-		left = Input.get_action_strength("track_left_forward") - Input.get_action_strength("track_left_reverse")
-		right = Input.get_action_strength("track_right_forward") - Input.get_action_strength("track_right_reverse")
+		left = ControllerInputRouter.action_strength("track_left_forward") - ControllerInputRouter.action_strength("track_left_reverse")
+		right = ControllerInputRouter.action_strength("track_right_forward") - ControllerInputRouter.action_strength("track_right_reverse")
 	locomotion_state.set_commands(left, right)
 	locomotion_state.step_fixed(delta, Callable(self, "_sample_terrain_height"))
 	_base_local_transform = locomotion_state.chassis_transform
@@ -483,6 +483,11 @@ func set_assist_menu_open(open: bool) -> void:
 	if open and _slope_mode == SLOPE_MODE_PREVIEW:
 		return
 	_assist_menu_open = open
+	var input_router := ControllerInputRouter.instance()
+	if input_router != null:
+		input_router.menu_navigation = open
+		if not open:
+			input_router.reset_arming()
 	_menu_nav_axis = 0.0
 	if open:
 		waypoint_driver.pause("menu_open")
@@ -559,6 +564,12 @@ func _navigate_assist_menu(axis: float) -> void:
 	_menu_nav_axis = axis
 	if direction != 0:
 		_assist_menu_index = (_assist_menu_index + direction + count) % count
+
+
+func _read_assist_navigation_axis() -> float:
+	# Menu navigation is native keyboard/gamepad input even when CAN owns
+	# motion. No CAN axis participates in selecting a menu item.
+	return Input.get_axis("operator_arm_retract", "operator_arm_extend")
 
 
 ## True while operator axes are repurposed by the assist picker or the slope
@@ -1074,8 +1085,8 @@ func _step_authoritative_chassis(delta: float) -> void:
 			left = _test_commands.x
 			right = _test_commands.y
 		else:
-			left = Input.get_action_strength("track_left_forward") - Input.get_action_strength("track_left_reverse")
-			right = Input.get_action_strength("track_right_forward") - Input.get_action_strength("track_right_reverse")
+			left = ControllerInputRouter.action_strength("track_left_forward") - ControllerInputRouter.action_strength("track_left_reverse")
+			right = ControllerInputRouter.action_strength("track_right_forward") - ControllerInputRouter.action_strength("track_right_reverse")
 	if _slope_mode == SLOPE_MODE_PREVIEW or _assist_menu_open:
 		left = 0.0
 		right = 0.0
@@ -1100,7 +1111,7 @@ func _step_authoritative_chassis(delta: float) -> void:
 		_adjust_slope_params(equipment_axes, delta)
 		equipment_axes = Vector4.ZERO
 	elif _assist_menu_open:
-		_navigate_assist_menu(equipment_axes.z)
+		_navigate_assist_menu(_read_assist_navigation_axis())
 		equipment_axes = Vector4.ZERO
 	var navigation_allowed := controller_enabled and (_input_focused or surface_job.active()) and not _assist_menu_open and _slope_mode != SLOPE_MODE_PREVIEW
 	if not navigation_allowed:

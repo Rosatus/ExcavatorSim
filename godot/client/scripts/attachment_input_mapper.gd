@@ -63,11 +63,17 @@ var _local_specs: Dictionary = {}
 func configure(controls: Dictionary) -> void:
 	_tilt = (controls.get("tilt", {}) as Dictionary).duplicate(true)
 	_rotate = (controls.get("rotate", {}) as Dictionary).duplicate(true)
+	var router := ControllerInputRouter.instance()
+	if router != null:
+		router.configure_attachment(is_active())
 
 
 func clear() -> void:
 	_tilt = {}
 	_rotate = {}
+	var router := ControllerInputRouter.instance()
+	if router != null:
+		router.configure_attachment(false)
 
 
 ## Registers the pad layer for the model's manifest-declared local axes.
@@ -75,6 +81,9 @@ func clear() -> void:
 ## stay pure no-ops and never mask base equipment axes.
 func configure_local_axes(axis_ids: Array) -> void:
 	_local_specs.clear()
+	var router := ControllerInputRouter.instance()
+	if router != null:
+		router.configure_local_axes(axis_ids)
 	for axis_id in axis_ids:
 		var spec: Variant = LOCAL_PAD_LAYERS.get(String(axis_id))
 		if spec is Dictionary:
@@ -83,6 +92,9 @@ func configure_local_axes(axis_ids: Array) -> void:
 
 func clear_local_axes() -> void:
 	_local_specs.clear()
+	var router := ControllerInputRouter.instance()
+	if router != null:
+		router.configure_local_axes([])
 
 
 func is_active() -> bool:
@@ -91,6 +103,9 @@ func is_active() -> bool:
 
 ## Vector2.x = tilt command, Vector2.y = rotation command, both in [-1, 1].
 func read_attachment_axes() -> Vector2:
+	var router := ControllerInputRouter.instance()
+	if router != null and router.runtime_enabled and router.current_source == "can":
+		return Vector2(router.read_aux("tilt"), router.read_aux("rotate"))
 	return Vector2(_read_axis(_tilt), _read_axis(_rotate))
 
 
@@ -98,6 +113,9 @@ func read_attachment_axes() -> Vector2:
 ## is held, the pad action pair replaces the keyboard pair; otherwise the
 ## base actions (e.g. E/U) answer directly.
 func read_local_axis(axis_id: String, negative_action: String, positive_action: String) -> float:
+	var router := ControllerInputRouter.instance()
+	if router != null and router.runtime_enabled and router.current_source == "can":
+		return router.read_aux(axis_id)
 	var spec := _local_specs.get(axis_id, {}) as Dictionary
 	if _pad_modifier_held(spec):
 		var value := _probe_axis(
@@ -105,7 +123,7 @@ func read_local_axis(axis_id: String, negative_action: String, positive_action: 
 			String(spec.get("pad_positive_action", ""))
 		)
 		return clampf(value, -1.0, 1.0)
-	return Input.get_axis(negative_action, positive_action)
+	return ControllerInputRouter.axis(negative_action, positive_action)
 
 
 ## Suppresses only the base axes whose action pairs are currently redirected.
@@ -163,6 +181,8 @@ func _key_modifier_held(spec: Dictionary) -> bool:
 		return false
 	if input_probe.is_valid():
 		return input_probe.call("key", key_name) > 0.5
+	if not ControllerInputRouter.source_allows("keyboard"):
+		return false
 	var code := OS.find_keycode_from_string(key_name.trim_prefix("KEY_"))
 	return code != KEY_NONE and Input.is_key_pressed(code)
 
@@ -173,7 +193,7 @@ func _pad_modifier_held(spec: Dictionary) -> bool:
 		return false
 	if input_probe.is_valid():
 		return input_probe.call("pad", action) > 0.5
-	return InputMap.has_action(action) and Input.is_action_pressed(action)
+	return InputMap.has_action(action) and ControllerInputRouter.action_strength(action) > 0.5
 
 
 func _pad_masked_axis(spec: Dictionary) -> int:
@@ -186,4 +206,4 @@ func _probe_axis(negative_action: String, positive_action: String) -> float:
 		return 0.0
 	if input_probe.is_valid():
 		return input_probe.call("axis", "%s|%s" % [negative_action, positive_action])
-	return Input.get_axis(negative_action, positive_action)
+	return ControllerInputRouter.axis(negative_action, positive_action)
