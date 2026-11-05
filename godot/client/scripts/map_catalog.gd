@@ -2,9 +2,11 @@ extends Node
 
 const CONSTRUCTION_SCENE := "res://maps/construction/Construction-Site.tscn"
 const URBAN_SCENE := "res://maps/urban/Urban-City.tscn"
+const EARTHWORK_SCENE := "res://maps/earthwork/earthwork_site.tscn"
 const MAP_SCENES := {
 	"construction": CONSTRUCTION_SCENE,
 	"urban": URBAN_SCENE,
+	"earthwork": EARTHWORK_SCENE,
 }
 const MAP_LOAD_ERRORS := {
 	"construction": "土方工地包加载失败",
@@ -13,6 +15,7 @@ const MAP_LOAD_ERRORS := {
 const MAP_MISSING_ERRORS := {
 	"construction": "未安装土方工地包",
 	"urban": "未安装市政施工地图包",
+	"earthwork": "土方工地（修坡场）资源缺失",
 }
 var active_map_id := "training"
 var retained_model_id := ""
@@ -24,7 +27,8 @@ func _ready() -> void:
 	var base := OS.get_executable_path().get_base_dir()
 	if OS.has_feature("editor"):
 		base = ProjectSettings.globalize_path("res://../dist")
-	for map_id in MAP_SCENES:
+	# Earthwork is shipped with the client; only legacy art maps use optional packs.
+	for map_id in ["construction", "urban"]:
 		var pack := base.path_join("maps/%s.pck" % map_id)
 		if FileAccess.file_exists(pack) and not ProjectSettings.load_resource_pack(pack, false):
 			last_error = MAP_LOAD_ERRORS[map_id]

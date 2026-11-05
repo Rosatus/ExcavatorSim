@@ -6,6 +6,7 @@ var layout := preload("res://scripts/voxel_zone_layout.gd").new()
 const WorkZoneConfig = preload("res://scripts/voxel_work_zone_config.gd")
 const SUPPORT_APRON_M := 1.0
 const CollisionReadiness = preload("res://scripts/voxel_collision_readiness.gd")
+const EarthworkProfile = preload("res://scripts/earthwork_terrain_profile.gd")
 
 ## Runtime owner of the finite Voxel Tools terrain instance. Excavation policy
 ## deliberately lives elsewhere; this class owns only module resources,
@@ -17,6 +18,9 @@ const CollisionReadiness = preload("res://scripts/voxel_collision_readiness.gd")
 @export_range(0.0, 5.0, 0.1) var starter_pit_depth_m := 0.0
 ## When true the starter pit occupies the -X half of the zone instead of -Z.
 @export var starter_pit_axis_x := false
+@export var terrain_profile: StringName = &"pit"
+## Applied only when rebuilding the generation; live generator instances are immutable.
+@export var earthwork_roughness_enabled := true
 @export var collision_viewer_target_path := NodePath("../../ChassisMotionRoot")
 
 var terrain: VoxelTerrain
@@ -54,6 +58,8 @@ func build_runtime() -> bool:
 	if not _module_contract_available():
 		last_error = "Voxel Tools 1.7 classes are unavailable"
 		return false
+	layout.terrain_profile = terrain_profile
+	layout.earthwork_roughness_enabled = earthwork_roughness_enabled
 
 	var format := VoxelFormat.new()
 	format.set_channel_depth(VoxelBuffer.CHANNEL_SDF, VoxelBuffer.DEPTH_16_BIT)
@@ -62,6 +68,8 @@ func build_runtime() -> bool:
 	_generator.half_size = Vector2(layout.SIZE_WORLD_M.x, layout.SIZE_WORLD_M.z) * 0.5
 	_generator.depth_m = starter_pit_depth_m
 	_generator.pit_on_x_half = starter_pit_axis_x
+	_generator.terrain_profile = terrain_profile
+	_generator.earthwork_roughness_enabled = earthwork_roughness_enabled
 	var generator := _generator
 	# Native block bounds round outward. Generate a finite apron under hard
 	# ground and clip its presentation to the exact semantic rectangle.
@@ -84,6 +92,8 @@ func build_runtime() -> bool:
 	terrain.generate_collisions = true
 	terrain.collision_layer = WorkZoneConfig.TERRAIN_COLLISION_LAYER
 	terrain.collision_mask = WorkZoneConfig.TERRAIN_COLLISION_MASK
+	if terrain_profile == &"earthwork":
+		terrain.render_layers_mask |= EarthworkProfile.ROAD_DECAL_RECEIVER_LAYER
 	terrain.material_override = _make_soil_material()
 	add_child(terrain)
 
@@ -194,7 +204,7 @@ func _spawn_collision_present(point: Vector3) -> bool:
 	var local_point := point - layout.ORIGIN_WORLD
 	var expected_y: float = layout.INITIAL_SURFACE_Y + _generator.surface_height_m(local_point.x, local_point.z)
 	var query := PhysicsRayQueryParameters3D.create(
-		Vector3(point.x, layout.INITIAL_SURFACE_Y + 4.0, point.z),
+		Vector3(point.x, layout.MAX_WORLD.y + 1.0, point.z),
 		Vector3(point.x, layout.MIN_WORLD.y - 1.0, point.z),
 		WorkZoneConfig.TERRAIN_COLLISION_LAYER)
 	query.collide_with_areas = false
@@ -246,19 +256,10 @@ func get_status_snapshot() -> Dictionary:
 func _try_acknowledge_surface(ticket: Dictionary, world_position: Vector3) -> bool:
 	if not is_inside_tree() or get_world_3d() == null:
 		return false
-	var query := PhysicsRayQueryParameters3D.create(
-		Vector3(world_position.x, 2.0, world_position.z),
-		Vector3(world_position.x, -3.0, world_position.z),
-		WorkZoneConfig.TERRAIN_COLLISION_LAYER,
-	)
-	query.collide_with_areas = false
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return false
-	var hit_position: Variant = hit.get("position")
-	var expected_y: float = layout.INITIAL_SURFACE_Y \
-		+ (_generator.surface_height_m(0.0, 0.0) if _generator != null else 0.0)
-	if not hit_position is Vector3 or absf((hit_position as Vector3).y - expected_y) > 0.15:
+	# Use the current generator and finite layout bounds: tall soil platforms
+	# and elevated map datums cannot be certified by the old fixed +2/-3 ray.
+	# The same query rejects overlapping props and retired terrain identities.
+	if not _spawn_collision_present(world_position):
 		return false
 	return readiness.acknowledge_query(ticket)
 

@@ -65,7 +65,18 @@ func _enter_tree() -> void:
 	if area != null and area.get_meta("status", "") == "voxel":
 		var zone := $TerrainRoot/VoxelWorkZone
 		zone.layout.configure_area(area.global_position, area.get_meta("size_m"),
-			float(area.get_meta("editable_inset_m", 1.5)))
+			float(area.get_meta("editable_inset_m", 1.5)),
+			float(area.get_meta("depth_below_grade_m", 6.0)),
+			float(area.get_meta("height_above_grade_m", 4.0)))
+		zone.terrain_profile = StringName(area.get_meta("terrain_profile", "pit"))
+		if zone.terrain_profile == &"earthwork":
+			# Resolve before the zone's first build; loading a saved preference
+			# must not produce a second startup reset or an intermediate shape.
+			var settings := ConfigFile.new()
+			settings.load($OperatorUI.preferences_path)
+			zone.earthwork_roughness_enabled = bool(settings.get_value(
+				MotionOperatorUI.CONFIG_SECTION_UI, "earthwork_roughness_enabled", true))
+		zone.voxel_scale_m = float(area.get_meta("voxel_scale_m", zone.voxel_scale_m))
 		# Start as a half-excavated foundation pit: the approach half is already
 		# dug with a machinery ramp, the far half remains at grade for digging.
 		# Depth travels with the map so other voxel maps stay undisturbed.

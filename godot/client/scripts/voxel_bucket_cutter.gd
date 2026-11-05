@@ -277,10 +277,16 @@ func _within_lift_exit_envelope(tool_snapshot: Dictionary) -> bool:
 	if half == Vector3.ZERO or not current.is_finite():
 		return false
 	var bounds := current * AABB(-half, half * 2.0)
-	if bounds.position.y < layout.INITIAL_SURFACE_Y:
+	if layout.terrain_profile == &"earthwork":
+		# Sloping terrain must be checked across the lower footprint, not at an
+		# arbitrary AABB corner which can lie on the low side of the cut face.
+		for lower in _roof_lower_points(current, half):
+			if lower.y < layout.original_surface_height_at(Vector2(lower.x, lower.z)):
+				return true
+	elif bounds.position.y < layout.INITIAL_SURFACE_Y:
 		return true
 	for point in _lip_bridge_points(tool_snapshot, 1.0):
-		if point.y < layout.INITIAL_SURFACE_Y:
+		if point.y < layout.original_surface_height_at(Vector2(point.x, point.z)):
 			return true
 	return false
 
@@ -319,18 +325,19 @@ func _has_lift_exit_contact(
 		var lower_points := _roof_lower_points(transform, dimensions)
 		lower_points.append_array(_lip_bridge_points(tool_snapshot, float(alpha)))
 		for lower in lower_points:
-			if lower.y > layout.INITIAL_SURFACE_Y:
+			var original_surface := layout.original_surface_height_at(Vector2(lower.x, lower.z))
+			if lower.y > original_surface:
 				continue
 			# Check the same vertical column emitted by cleanup. Surface-only
 			# contact misses thin remnants after the original roof was removed.
-			var top_y := layout.INITIAL_SURFACE_Y - voxel_scale_m * 0.25
+			var top_y := original_surface - voxel_scale_m * 0.25
 			var steps := clampi(ceili(absf(top_y - lower.y) / voxel_scale_m), 1, 32)
 			for step in range(steps + 1):
 				if batch_sampler.is_valid() and direct_samples >= 8 \
 						and absf(top_y - lower.y) <= 32.0 * voxel_scale_m and lower.is_finite():
 					# Spacing <= one voxel makes rounded Y samples a contiguous
 					# integer interval. Merge repeated columns before enumerating;
-					# all intervals end at the same top. Deeper capped scans retain
+					# retain each sampled column's original top. Deeper capped scans retain
 					# the original sparse sampling below.
 					var first := layout.world_to_voxel(Vector3(lower.x, lerpf(lower.y, top_y, float(step) / steps), lower.z), voxel_scale_m)
 					var last := layout.world_to_voxel(Vector3(lower.x, top_y, lower.z), voxel_scale_m)
@@ -482,16 +489,17 @@ func _lip_bridge_paths(tool_snapshot: Dictionary, finishing_lift: bool) -> Array
 	var transforms := _sweep_transforms(_find_region(tool_snapshot, "floor_wear_plate"))
 	var surface := PackedVector3Array()
 	var roof := PackedVector3Array()
-	var cutoff := layout.INITIAL_SURFACE_Y - (0.0 if finishing_lift else voxel_scale_m * 1.5)
 	for index in transforms.size():
 		var points := _lip_bridge_points(tool_snapshot, float(index) / maxi(1, transforms.size() - 1))
 		if index % 2 == 1:
 			points.reverse()
 		for point in points:
 			_append_distinct_path_point(surface, point)
+			var original_surface := layout.original_surface_height_at(Vector2(point.x, point.z))
+			var cutoff := original_surface - (0.0 if finishing_lift else voxel_scale_m * 1.5)
 			if deposited_only or point.y >= cutoff:
 				continue
-			var upper := Vector3(point.x, layout.INITIAL_SURFACE_Y + voxel_scale_m * 0.5, point.z)
+			var upper := Vector3(point.x, original_surface + voxel_scale_m * 0.5, point.z)
 			# Count complete endpoint pairs before alternating path direction.
 			@warning_ignore("integer_division")
 			var reverse := (roof.size() / 2) % 2 == 1
@@ -624,11 +632,12 @@ func _overburden_cleanup_paths(inner_region: Dictionary, finishing_lift: bool = 
 	var dimensions := _box_half_dimensions(inner_region)
 	if dimensions == Vector3.ZERO:
 		return result
-	var cleanup_top_y := layout.INITIAL_SURFACE_Y + voxel_scale_m * 0.5
-	var cutoff_y := layout.INITIAL_SURFACE_Y if finishing_lift else layout.INITIAL_SURFACE_Y - voxel_scale_m * 1.5
 	var points := PackedVector3Array()
 	for transform in _sweep_transforms(inner_region):
 		for lower in _roof_lower_points(transform, dimensions):
+			var original_surface := layout.original_surface_height_at(Vector2(lower.x, lower.z))
+			var cleanup_top_y := original_surface + voxel_scale_m * 0.5
+			var cutoff_y := original_surface - (0.0 if finishing_lift else voxel_scale_m * 1.5)
 			if lower.y >= cutoff_y:
 				continue
 			var upper := Vector3(lower.x, cleanup_top_y, lower.z)

@@ -140,6 +140,18 @@ func request_reset() -> bool:
 	return true
 
 
+func request_earthwork_roughness(enabled: bool) -> bool:
+	var zone := get_node_or_null("../TerrainRoot/VoxelWorkZone") as VoxelWorkZone
+	if zone == null or zone.terrain_profile != &"earthwork":
+		return false
+	if zone.earthwork_roughness_enabled == enabled:
+		return true
+	# Change the next immutable generator configuration, then use the single
+	# existing reset owner for soil accounting, collider readiness and chassis.
+	zone.earthwork_roughness_enabled = enabled
+	return request_reset()
+
+
 func request_model_switch(model_id: String) -> bool:
 	if not MODEL_IDS.has(model_id):
 		last_error = {"code": "unknown_model", "message": model_id}

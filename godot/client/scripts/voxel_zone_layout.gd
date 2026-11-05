@@ -2,6 +2,7 @@ class_name VoxelZoneLayout
 extends RefCounted
 
 const Defaults = preload("res://scripts/voxel_work_zone_config.gd")
+const EarthworkProfile = preload("res://scripts/earthwork_terrain_profile.gd")
 
 ## Per-runtime spatial configuration. Training defaults match VoxelWorkZoneConfig.
 ## Single source of truth for the bounded mutable-soil volume. World-space X/Z
@@ -12,6 +13,10 @@ var SIZE_WORLD_M := Defaults.SIZE_WORLD_M
 var MIN_WORLD := Defaults.MIN_WORLD
 var MAX_WORLD := Defaults.MAX_WORLD
 var INITIAL_SURFACE_Y := Defaults.INITIAL_SURFACE_Y
+## Configuration is fixed before workers receive this layout. No mutable
+## terrain/node callback is captured for original-surface cleanup queries.
+var terrain_profile: StringName = &"pit"
+var earthwork_roughness_enabled := true
 var perimeter_inset_m := 0.0
 const APPROACH_DEPTH_M := 8.0
 const ENTRANCE_WIDTH_M := 8.0
@@ -60,6 +65,16 @@ func owns_world_xz(world_xz: Vector2) -> bool:
 func owns_world_position(world_position: Vector3) -> bool:
 	return owns_world_xz(Vector2(world_position.x, world_position.z)) \
 		and world_position.y >= MIN_WORLD.y and world_position.y < MAX_WORLD.y
+
+
+func original_surface_height_at(world_xz: Vector2) -> float:
+	if terrain_profile == &"earthwork":
+		return INITIAL_SURFACE_Y + EarthworkProfile.surface_height_m(
+			world_xz.x - ORIGIN_WORLD.x, world_xz.y - ORIGIN_WORLD.z,
+			earthwork_roughness_enabled)
+	# Pit maps deliberately preserve the original grade datum, not the already
+	# excavated starter-pit profile. Existing roof/lift cleanup depends on this.
+	return INITIAL_SURFACE_Y
 
 
 func owns_hard_surface_cell(cell_center_xz: Vector2) -> bool:
@@ -117,10 +132,11 @@ func _validated_scale(scale_m: float) -> float:
 	return scale_m
 
 
-func configure_area(center: Vector3, size_xz: Vector2, inset_m: float = 1.5) -> void:
+func configure_area(center: Vector3, size_xz: Vector2, inset_m: float = 1.5,
+		depth_below_grade_m: float = 6.0, height_above_grade_m: float = 4.0) -> void:
 	perimeter_inset_m = inset_m
 	ORIGIN_WORLD = center
-	SIZE_WORLD_M = Vector3(size_xz.x, 10.0, size_xz.y)
-	MIN_WORLD = center - Vector3(size_xz.x / 2.0, 6.0, size_xz.y / 2.0)
+	SIZE_WORLD_M = Vector3(size_xz.x, depth_below_grade_m + height_above_grade_m, size_xz.y)
+	MIN_WORLD = center - Vector3(size_xz.x / 2.0, depth_below_grade_m, size_xz.y / 2.0)
 	MAX_WORLD = MIN_WORLD + SIZE_WORLD_M
 	INITIAL_SURFACE_Y = center.y

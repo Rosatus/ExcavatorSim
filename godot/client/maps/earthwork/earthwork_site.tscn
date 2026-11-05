@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://maps/earthwork/site_dressing.gd" id="1_site"]
+[ext_resource type="Script" path="res://maps/earthwork/ground_runtime.gd" id="2_ground"]
+[ext_resource type="Terrain3DAssets" path="res://assets/terrain/terrain3d_demo_assets.tres" id="3_assets"]
+[ext_resource type="Terrain3DMaterial" path="res://assets/terrain/terrain3d_worksite_material.tres" id="4_material"]
+
+[node name="EarthworkSite" type="Node3D"]
+script = ExtResource("1_site")
+metadata/sun_time_hours = 10.5
+metadata/map_id = "earthwork"
+
+[node name="Ground" type="Terrain3D" parent="."]
+region_size = 256
+vertex_spacing = 1.0
+assets = ExtResource("3_assets")
+material = ExtResource("4_material")
+script = ExtResource("2_ground")
+
+[node name="WorkArea" type="Node3D" parent="."]
+
+[node name="ExcavationArea" type="Marker3D" parent="WorkArea"]
+metadata/status = "voxel"
+metadata/size_m = Vector2(80, 80)
+metadata/editable_inset_m = 1.5
+metadata/terrain_profile = "earthwork"
+metadata/voxel_scale_m = 0.25
+metadata/height_above_grade_m = 10.0
+metadata/depth_below_grade_m = 6.0
+
+[node name="SpawnPoint" type="Marker3D" parent="WorkArea"]
+position = Vector3(-31, 0, -28)
+rotation = Vector3(0, 3.14159265, 0)
+
+[node name="Dressing" type="Node3D" parent="."]

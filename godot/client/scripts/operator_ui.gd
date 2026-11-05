@@ -115,6 +115,8 @@ var _cutting_diagnostics_button: CheckButton
 var _race_mode_button: CheckButton
 var _relaxed_assist_button: CheckButton
 var _offzone_soil_button: CheckButton
+var _earthwork_roughness_button: CheckButton
+var _pending_earthwork_roughness := true
 var _simple_digging_selector: OptionButton
 
 const GATEWAY_CONFIG_PATH := "user://ict_config.cfg"
@@ -252,6 +254,13 @@ func _connect_controls() -> void:
 		_offzone_soil_button.tooltip_text = "区外堆土适用于 urban 和 construction 地图。"
 	_offzone_soil_button.set_pressed_no_signal(_product_session != null and _product_session.offzone_soil_enabled)
 	_offzone_soil_button.toggled.connect(_on_offzone_soil_toggled)
+	_earthwork_roughness_button = CheckButton.new()
+	_earthwork_roughness_button.name = "EarthworkRoughness"
+	_earthwork_roughness_button.text = "修坡面凸起（切换后重置地图）"
+	_earthwork_roughness_button.tooltip_text = "仅用于修坡场。开启恢复带凸起的坡面，关闭恢复平整目标坡面；确认后清除本次土方作业并重置车辆。"
+	_simple_digging_selector.get_parent().add_child(_earthwork_roughness_button)
+	_sync_earthwork_roughness_toggle()
+	_earthwork_roughness_button.toggled.connect(_on_earthwork_roughness_toggled)
 	_configure_simple_digging_selector()
 	_can_output_button.pressed.connect(_on_can_output_pressed)
 	_gateway_button.pressed.connect(_on_gateway_restart_pressed)
@@ -1092,6 +1101,7 @@ func get_control_for_test(id: String) -> Control:
 		"relaxed_assist": _relaxed_assist_button,
 		"simple_digging": _simple_digging_selector,
 		"offzone_soil": _offzone_soil_button,
+		"earthwork_roughness": _earthwork_roughness_button,
 	}.get(id) as Control
 
 
@@ -1672,6 +1682,33 @@ func _on_pause_pressed() -> void:
 		_motion_client.request_pause()
 
 
+func _sync_earthwork_roughness_toggle() -> void:
+	if not is_instance_valid(_earthwork_roughness_button):
+		return
+	var zone := get_parent().get_node_or_null("TerrainRoot/VoxelWorkZone") as VoxelWorkZone
+	var available := zone != null and zone.terrain_profile == &"earthwork" and _is_local_authority()
+	_earthwork_roughness_button.disabled = not available
+	_earthwork_roughness_button.set_pressed_no_signal(available and zone.earthwork_roughness_enabled)
+
+
+func _on_earthwork_roughness_toggled(enabled: bool) -> void:
+	_sync_earthwork_roughness_toggle()
+	if _earthwork_roughness_button.disabled or _confirmation.visible:
+		return
+	var zone := get_parent().get_node("TerrainRoot/VoxelWorkZone") as VoxelWorkZone
+	if zone.earthwork_roughness_enabled == enabled:
+		return
+	_set_panel_collapsed(false)
+	_pending_action = "earthwork_roughness"
+	_pending_model_id = ""
+	_pending_earthwork_roughness = enabled
+	_confirmation.title = "重置修坡场"
+	_confirmation.dialog_text = ("开启坡面凸起" if enabled else "关闭坡面凸起") \
+		+ "将重置地图和车辆，并清除本次挖掘、堆土及斗内土量。是否继续？"
+	_confirmation.popup_centered()
+	_confirmation.get_cancel_button().grab_focus()
+
+
 func _on_reset_pressed() -> void:
 	_set_panel_collapsed(false)
 	if _confirmation.visible:
@@ -1711,7 +1748,19 @@ func _on_destructive_confirmed() -> void:
 	_awaiting_model_id = _pending_model_id
 	_awaiting_generation = int(status.get("generation", -1))
 	var accepted := true
-	if _pending_action == "reset":
+	if _pending_action == "earthwork_roughness":
+		# Reuse the normal reset completion and resume path rather than a
+		# second map-reload lifecycle. Cancellation never writes preferences.
+		_awaiting_action = "reset"
+		accepted = _product_session != null and _is_local_authority() \
+			and _product_session.request_earthwork_roughness(_pending_earthwork_roughness)
+		if accepted:
+			var settings := ConfigFile.new()
+			settings.load(preferences_path)
+			settings.set_value(CONFIG_SECTION_UI, "earthwork_roughness_enabled", _pending_earthwork_roughness)
+			settings.save(preferences_path)
+		_sync_earthwork_roughness_toggle()
+	elif _pending_action == "reset":
 		if _product_session != null and _is_local_authority():
 			accepted = _product_session.request_reset()
 		elif _motion_client != null:
@@ -1749,6 +1798,7 @@ func _on_destructive_canceled() -> void:
 	_pending_model_id = ""
 	_refresh_model_selector()
 	_refresh_map_selector()
+	_sync_earthwork_roughness_toggle()
 	(_menu["resume"] as Button).grab_focus()
 
 
@@ -1870,16 +1920,16 @@ func _configure_map_selector() -> void:
 	var catalog := get_node_or_null("/root/MapCatalog")
 	selector.add_item("地图：训练场")
 	selector.set_item_metadata(0, "training")
-	var labels := {"construction": "土方工地", "urban": "市政施工"}
+	var labels := {"construction": "土方工地", "urban": "市政施工", "earthwork": "土方工地（修坡场）"}
 	var index := 1
-	for map_id in ["construction", "urban"]:
+	for map_id in ["construction", "urban", "earthwork"]:
 		var available: bool = catalog != null and catalog.map_available(map_id)
 		var label: String = labels[map_id]
 		selector.add_item("地图：%s" % label if available else "地图：%s（未安装）" % label)
 		selector.set_item_metadata(index, map_id)
 		selector.set_item_disabled(index, not available or not _is_local_authority())
 		index += 1
-	selector.tooltip_text = "切换地图将重新开始作业。土方工地的警戒线内为挖掘土区。"
+	selector.tooltip_text = "切换地图将重新开始作业。工地边界标记内为可挖掘土区；修坡场道路通往坡脚和坡顶。"
 	selector.item_selected.connect(_on_map_selected)
 	_refresh_map_selector()
 

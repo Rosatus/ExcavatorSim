@@ -8,6 +8,11 @@ var apron_m := 0.0
 ## When true the excavated half occupies local -X instead of -Z: maps whose
 ## work strip runs along the street edge split along their length axis.
 var pit_on_x_half := false
+## Independent maps may select an authored positive-height surface. The
+## default preserves the existing training/construction/urban pit profiles.
+var terrain_profile: StringName = &"pit"
+var earthwork_roughness_enabled := true
+const EarthworkProfile = preload("res://scripts/earthwork_terrain_profile.gd")
 
 ## Starter-terrain profile, in metres relative to the zone centre (local axes
 ## match the world layout: -Z is the vehicle approach / spawn side).
@@ -29,6 +34,8 @@ func _get_used_channels_mask() -> int:
 ## Piecewise linear so the access ramp keeps a constant machinery-friendly
 ## grade and the dig face reads as a real cut wall.
 func surface_height_m(px: float, pz: float) -> float:
+	if terrain_profile == &"earthwork":
+		return EarthworkProfile.surface_height_m(px, pz, earthwork_roughness_enabled)
 	var along := pz
 	var side := px
 	var half_along := half_size.y
