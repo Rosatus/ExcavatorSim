@@ -1,5 +1,11 @@
 # Optional map packs
 
+Confirmed distribution requirement (2026-11-05): Launcher releases include
+construction.pck and urban.pck at runtime/game/maps beside runtime/game/ExcavatorSim.exe.
+Launcher assembly checks both map packs and includes their hashes in the release
+manifest. This preserves MapCatalog's executable-relative maps lookup; embedded
+game PCK export alone does not distribute the optional maps.
+
 Training perimeter update (2026-11-04): `VoxelWorkZoneBoundary` now creates
 four flat yellow ground lines (no collision, posts or walls), replacing the
 former five raised wall-like meshes and entrance gap. Training grade is flat
