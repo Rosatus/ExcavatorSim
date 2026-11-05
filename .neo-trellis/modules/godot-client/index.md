@@ -13,7 +13,11 @@ idempotent local soil transactions, and local hybrid truth.
 
 ### Windows rendering backend (2026-11-04)
 
-Observed configuration: the client defaults to Vulkan on Windows. A distributed
+The explicit Windows Vulkan setting observed on 2026-11-04 is superseded by
+the workspace project-settings change recorded on 2026-11-05: `project.godot`
+no longer specifies `rendering_device/driver.windows`, leaving selection to
+the engine. The earlier machine-specific workaround remains relevant; no new
+rendered comparison was run as part of committing that existing change. A distributed
 build on Intel Graphics initialized D3D12 Forward+ and loaded terrain resources,
 but the user reported missing ground; launching the same package with Vulkan
 restored it. This establishes a workaround for that machine, not a root-cause
@@ -38,7 +42,7 @@ code; this policy does not authorize removing SY205 or deliberately breaking it.
 
 - [Game Menu and Driving HUD](game-menu-hud.md) — automatic entry, modal input/pause ownership, controller navigation and hardware supervision.
 - [Electronic Fence](electronic-fence.md) — chassis-relative cylinder, world-fixed plane, full-equipment geometry, pre-acceptance motion guards and sampling UI.
-- [Optional Map Packs](optional-map-packs.md) — isolated map sources, pack loading, static-map driving and scene reload lifecycle.
+- [Maps and Optional Packs](optional-map-packs.md) — built-in earthwork grading map, isolated map sources, pack loading, static-map driving and scene reload lifecycle.
 - [Automatic Driving](../../../docs/automatic-driving.md) — local waypoint command arbitration, tracked/wheeled training-square acceptance, pause/takeover and straight-drive diagnostics.
 - [LandXML and DTM Guidance](../../../docs/landxml-dtm.md) — metric TIN import, current voxel surface measurement, four-view construction dashboard, cut/fill estimates and training designs.
 

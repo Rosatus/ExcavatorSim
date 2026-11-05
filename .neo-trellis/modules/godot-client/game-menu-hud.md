@@ -9,6 +9,15 @@ the session. Low-level standalone MotionClient defaults are not product entry de
 
 `MotionOperatorUI` owns the product entry point: deferred local start after model initialization, a hidden menu on entry and no blocking onboarding. Low-level `ProductSession.request_reset()` still returns stopped; confirmed product UI reset resumes gameplay. F6/F7 have no product UI handler or buttons.
 
+Earthwork advanced control (2026-11-05): “修坡面凸起（切换后重置地图）” is
+available only on the earthwork grading map under local authority. It reuses
+destructive reset confirmation, initially focusing Cancel, and shows the actual
+world state while confirmation is pending. Confirm resets through ProductSession
+and the ordinary UI reset/resume path; Cancel changes neither generation nor
+preferences. `ui.earthwork_roughness_enabled` defaults true and is read before
+zone initialization. Theme recomposition must not reset terrain. Focused proof:
+`earthwork_toggle_test.gd`; see optional-map-packs.md for terrain ownership.
+
 Esc / gamepad Start toggles the menu. The UI processes while SceneTree is paused, clears camera drag and blocks camera input, clears MotionClient focus before pausing, and requests local lifecycle pause. Closing restores only lifecycle/tree pause changes owned by the menu. Existing neutral arming remains authoritative. B cancels a confirmation before closing the menu. Destructive model/reset actions require confirmation, with cancel focused initially.
 
 Navigation: Up/Down, D-pad, or the left stick (latched per deflection so held input cannot skip entries; stick events are consumed so the engine ui_* actions never double-navigate) traverse the curated visible enabled controls; Tab/Shift+Tab follows the same order; A/Enter activates (JOY_BUTTON_A is bound onto `ui_accept` at UI init — the engine default ships keyboard-only); B returns (bound onto `ui_cancel` and handled explicitly for menu back); LB/RB changes pages. Scroll containers follow focused controls. Keyboard/mouse and meaningful controller input switch prompts; analog noise does not.

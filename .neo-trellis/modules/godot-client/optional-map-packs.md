@@ -1,5 +1,83 @@
 # Optional map packs
 
+## Built-in earthwork grading map (2026-11-05)
+
+Observed implementation: `earthwork` is an additional built-in map at
+`godot/client/maps/earthwork/earthwork_site.tscn`, displayed as
+“土方工地（修坡场）”. Existing `construction` keeps “土方工地”; training remains
+the default. MapCatalog mounts packs only for construction/urban. Earthwork
+ships procedural source/resources with the client, without an additional PCK
+or independent imported art project. See its local README for entry and review.
+
+The shared immutable `earthwork_terrain_profile.gd` defines an 80×80 m soil
+rectangle, 40×12 m top at +6 m, south-facing 1:1.5/1:2 slope sections, and a
+6 m wide 15% access ramp. The 2026-11-05 user refinement removes cones from
+the voxel area and adds north 1:1, west 1:1.25 and east 1:1.75 grading faces
+(ratios are vertical:horizontal). Plateau and driving route dimensions remain
+unchanged. The map sets `terrain_profile="earthwork"`,
+`voxel_scale_m=0.25`, `depth_below_grade_m=6`, `height_above_grade_m=10`.
+Optional vertical metadata defaults remain 6 below/4 above for existing maps.
+Ground is native Terrain3D with four 256-sample regions, control holes outside
+±200 m and inside the voxel footprint, plus the existing seam shader and voxel
+support apron. Road decals have no rigid mesh/collision over mutable soil.
+The client Sky3D remains the sole runtime environment.
+Earthwork's native terrains additionally carry rendering bit `1 << 19`
+(`VoxelTerrain.render_layers_mask`, `Terrain3D.render_layers`), and road
+`Decal.cull_mask` targets only that bit so the tall projection volumes cannot
+paint the machine or props. Ordinary camera visibility and collision layers
+are retained. `earthwork_dressing_test.gd` checks actual main-scene receivers
+and matching world directions for front/back sign arrows.
+
+User correction (2026-11-05, PRD v1.2): a perfectly finished slope supplies no
+excess material to trim. Superseding the initially smooth authored surfaces,
+`target_surface_height_m()` now retains the nominal finished ratios while
+`surface_height_m()` adds deterministic, smoothly tapered irregular excess
+0–0.9 m above all five grading faces. Roads, top parking platform, spawn and
+seam stay at nominal heights. The excess is generated in native SDF, not a
+mesh overlay; original-surface cleanup and reset use the initial rough surface,
+not the finished target. The three exterior SphereMesh piles are removed.
+Evidence: `output/earthwork/revision2/` profile/cleanup/map/dressing checks
+passed; the map test confirms native solid samples above the target become
+air after bucket cuts, then checks restoration on reset. Natural appearance
+and manual grading remain human review items.
+
+User refinement (2026-11-05, PRD v1.3): isolated round bump appearance on the
+other faces was rejected; preserve the north C face exactly and reuse its
+template in each other face's local coordinates (cross-slope coordinate is
+14 minus target height). This supersedes v1.2 world-XZ sampling on those faces,
+not C's waveform. The advanced `earthwork_roughness_enabled` setting defaults
+true and is persisted in OperatorUI preferences. Main-map initialization reads
+it before the first zone build; live toggles use existing reset confirmation,
+then `ProductSession.request_earthwork_roughness()` calls the normal reset once.
+Same-state requests are no-ops; other maps reject requests. Generator and layout
+copy the setting for each new generation so collision admission and original
+surface cleanup agree with the selected rough/smooth initial surface. Do not
+change the live generator or use a visual-only hide toggle. Ordinary reset,
+model changes, theme rebuild and re-entry preserve the choice. Evidence:
+revision3 profile/cleanup/map and toggle-final checks passed, including native
+collision heights, cancellation, menu pause release and persistence.
+
+Raised-soil compatibility: initial collision rays use layout vertical bounds
+and require this generation's voxel terrain. `VoxelZoneLayout` carries an
+immutable profile kind fixed before worker use. Its `original_surface_height_at`
+returns the earthwork surface at each XZ for cutter roof/lift cleanup; legacy
+pit/training maps intentionally retain the original grade datum, not pit-floor
+height. Reset rebuilds the same profile and retires readiness as before.
+
+Evidence-backed precision workaround: with this map and pinned Godot/Voxel
+4.7.2, 0.20 m voxels produced exact-coordinate ray misses on the spawn grid's
+Z=-24 row and at (10,-10)/(16,24); 1 mm offset probes hit. At 0.25 m the same
+native probes and spawn admission passed. This does not establish an engine
+root cause or prohibit 0.20 m globally. Do not weaken spawn coverage checks to
+hide missing ground. Evidence: `output/earthwork/collision-probe.stdout.log`
+and the retained exact-coordinate checks in `earthwork_map_test.gd`.
+
+Focused automated evidence: earthwork profile/cleanup/map tests, existing pit
+profile/lift-exit tests and map-switch test passed. Map-switch default-mode
+assertions need isolated APPDATA when an operator has saved an explicit
+`bucket_ground_mode` preference. Manual full-route driving and Forward+ visual
+acceptance remain pending under the active earthwork PRD.
+
 Confirmed distribution requirement (2026-11-05): Launcher releases include
 construction.pck and urban.pck at runtime/game/maps beside runtime/game/ExcavatorSim.exe.
 Launcher assembly checks both map packs and includes their hashes in the release
@@ -28,6 +106,18 @@ separation and profile behavior; appearance is human-reviewed.
 Construction source assets live in the independent `godot/worldbuilding/construction` project, never inside the client asset tree. Scoped LFS rules cover its binary source files. Runtime data uses `res://maps/construction/`; the optional pack must not override host settings, addons or global script classes.
 
 `MapCatalog` mounts `<executable-directory>/maps/construction.pck` with replacement disabled (editor: `godot/dist/maps`). Main-scene `main_map.gd` configures the chosen map before child initialization. Switching reloads the scene with a retained model ID and clears SceneTree menu pause; missing packs leave training usable. UI confirmation follows the same ownership policy as destructive model/reset actions.
+
+Observed debug availability correction (2026-11-05): editor play does support
+both optional maps; having PCKs only in `godot/dist/windows/maps` is insufficient.
+`build_construction_pack.ps1` and `build_urban_pack.ps1` normally mirror them to
+`godot/dist/maps`. When that mirror was absent, automatic availability was
+construction=false/urban=false while built-in earthwork=true. Restoring the
+existing release PCKs to the editor directory with matching SHA-256 changed
+automatic availability to true for all three; both packed scenes loaded.
+Evidence: `output/map-debug/{before,after}.stdout.log`. Restart the running
+game after restoring files: the autoload mounts once in `_ready`; reopening
+the map menu in an existing game does not rescan the disk. Do not change map
+architecture or diagnose debug-mode restrictions from absent local packs.
 
 A map may pin the product sun hour by setting `sun_time_hours` on its scene root node (urban sets `12.0` for noon); absent metas keep `VisualEnvironment.FIXED_DAYTIME_HOURS` (10:30). `main_map.gd` pushes it via `set_daytime_hours` before `VisualEnvironment._ready`, so the pinned hour also survives later quality-profile re-applies; the map's own `WorldEnvironment` stays preview-only and is still stripped at load.
 
