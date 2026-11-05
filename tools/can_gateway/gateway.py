@@ -10,6 +10,7 @@ import argparse
 import contextlib
 import ipaddress
 import math
+import os
 import select
 import socket
 import struct
@@ -736,16 +737,27 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 ) from exc
         return normalized
 
+    launcher_shutdown_requested = False
+
     def handle_runtime_command(command: GatewayCommand) -> None:
         nonlocal can_console, ict_sink, active_ict_seq, socketcan_guard_until_s
+        nonlocal launcher_shutdown_requested
         try:
             if command.kind not in {
                 "dbc_message_preview",
                 "console_message_preview",
                 "console_export",
                 "elevation_calibrate",
+                "launcher_shutdown",
             }:
                 core.require_revision(command)
+            if command.kind == "launcher_shutdown":
+                expected = os.environ.get("EXCAVATOR_LAUNCHER_SESSION", "")
+                if not expected or command.payload.get("session") != expected:
+                    raise GatewayRuntimeError("launcher_session_mismatch", "Launcher does not own this Gateway", status=403)
+                launcher_shutdown_requested = True
+                core.complete(command, {"stopping": True})
+                return
             if command.kind == "elevation_calibrate":
                 reading = elevation_state.calibrate(
                     command.payload.get("instance_id"), time.monotonic()
@@ -1033,6 +1045,8 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
     try:
         while True:
             drain_runtime_commands()
+            if launcher_shutdown_requested:
+                break
             monotonic_s = time.monotonic()
             timed_generation = timed_can.active_generation
             timed_emitted = timed_can.service(monotonic_s, active_sinks(), observe_timed)

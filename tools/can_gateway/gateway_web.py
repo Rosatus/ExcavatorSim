@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import threading
 import uuid
 import zipfile
@@ -134,6 +135,7 @@ class GatewayWebServer:
         app[CORE_KEY] = self.core
         app.middlewares.append(self._error_middleware)
         app.router.add_get("/api/v1/status", self._status)
+        app.router.add_post("/api/v1/launcher/shutdown", self._launcher_shutdown)
         app.router.add_post("/api/v1/elevation/calibrate", self._elevation_calibrate)
         app.router.add_get("/api/v1/events", self._events)
         app.router.add_get("/api/v1/logs/current", self._current_log)
@@ -178,7 +180,26 @@ class GatewayWebServer:
             )
 
     async def _status(self, _request: web.Request) -> web.Response:
-        return web.json_response({"status": self.core.snapshot().to_dict()})
+        status = self.core.snapshot().to_dict()
+        # Correlates a loopback service with the launcher's own child session;
+        # a reachable port alone must never authorize adopting/killing an owner.
+        status["launcher_session"] = os.environ.get("EXCAVATOR_LAUNCHER_SESSION", "")
+        status["pid"] = os.getpid()
+        return web.json_response({"status": status})
+
+    async def _launcher_shutdown(self, request: web.Request) -> web.Response:
+        origin = request.headers.get("Origin")
+        if origin is not None and origin.rstrip("/") != self.url:
+            raise GatewayRuntimeError("origin_forbidden", "origin is not local console", status=403)
+        body = await _read_json_object(request)
+        self._require_fields(body, {"session", "request_id"})
+        expected = os.environ.get("EXCAVATOR_LAUNCHER_SESSION", "")
+        if not expected or body.get("session") != expected:
+            raise GatewayRuntimeError("launcher_session_mismatch", "Launcher does not own this Gateway", status=403)
+        return await self._submit(
+            request, "launcher_shutdown", {"session": expected}, body,
+            require_revision=False,
+        )
 
     async def _elevation_calibrate(self, request: web.Request) -> web.Response:
         # Native Godot requests omit Origin. Browser mutations must originate

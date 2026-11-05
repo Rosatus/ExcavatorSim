@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import socket
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
@@ -54,6 +56,44 @@ class GatewayWebApiTest(unittest.IsolatedAsyncioTestCase):
         await self.client.close()
         self.core.close()
         self.tmp.cleanup()
+
+    async def test_status_identifies_launcher_child_session(self) -> None:
+        with patch.dict(os.environ, {"EXCAVATOR_LAUNCHER_SESSION": "owned-test-session"}):
+            response = await self.client.get("/api/v1/status")
+            status = (await response.json())["status"]
+        self.assertEqual(status["launcher_session"], "owned-test-session")
+        self.assertEqual(status["pid"], os.getpid())
+
+    async def test_launcher_shutdown_requires_receiver_session(self) -> None:
+        with patch.dict(os.environ, {"EXCAVATOR_LAUNCHER_SESSION": "owned-session"}):
+            wrong = await self.client.post("/api/v1/launcher/shutdown", json={"session": "foreign-session"})
+            self.assertEqual(wrong.status, 403)
+            origin = await self.client.post(
+                "/api/v1/launcher/shutdown", json={"session": "owned-session"},
+                headers={"Origin": "https://foreign.example"},
+            )
+            self.assertEqual(origin.status, 403)
+            self.assertEqual(self.core.take_commands(), [])
+
+            async def owner() -> None:
+                while True:
+                    commands = self.core.take_commands()
+                    if commands:
+                        command = commands[0]
+                        self.assertEqual(command.kind, "launcher_shutdown")
+                        self.assertEqual(command.payload, {"session": "owned-session"})
+                        self.core.complete(command, {"stopping": True})
+                        return
+                    await asyncio.sleep(0)
+
+            task = asyncio.create_task(owner())
+            response = await self.client.post("/api/v1/launcher/shutdown", json={"session": "owned-session"})
+            await task
+            self.assertEqual(response.status, 200)
+            self.assertTrue((await response.json())["result"]["stopping"])
+        with patch.dict(os.environ, {"EXCAVATOR_LAUNCHER_SESSION": ""}):
+            response = await self.client.post("/api/v1/launcher/shutdown", json={"session": ""})
+            self.assertEqual(response.status, 403)
 
     async def test_status_is_json_and_managed_mode_is_read_only(self) -> None:
         response = await self.client.get("/api/v1/status")

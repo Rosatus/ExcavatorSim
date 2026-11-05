@@ -1,5 +1,13 @@
 # CAN gateway calibration
 
+Launcher integration (2026-11-05): GET `/api/v1/status` includes
+`launcher_session` (EXCAVATOR_LAUNCHER_SESSION) and actual `pid` for correlating
+a service with a known launched session. A reachable port alone does not confer
+ownership. POST `/api/v1/launcher/shutdown` validates the nonempty launcher session
+in both HTTP boundary and owner loop before normal cleanup. Launcher uses this
+receiver-scoped endpoint; legacy port-addressed CTNC remains for direct game
+management. See `docs/launcher-integration.md`.
+
 Confirmed requirement (2026-11-04): reverse simulation-driven `0x18FFF000`
 ROTATE output uniformly: `(-degrees(swing_rad)) % 360`, clockwise/right
 positive. This supersedes the previous direct Godot +Y angle mapping.
