@@ -2,7 +2,7 @@
 
 Cross-repository navigation: [external CAN tools](external-can-tools.md) covers
 Launcher ownership, adapter input, downstream replay and distribution. Gateway
-remains owned here; the raw PC001 relay lives in its independent external repository.
+remains owned here; the raw PC001 output client now lives in the independent can_adapter repository (2026-11-06; supersedes can_replay).
 
 Launcher integration (2026-11-05): GET `/api/v1/status` includes
 `launcher_session` (EXCAVATOR_LAUNCHER_SESSION) and actual `pid` for correlating

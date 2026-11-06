@@ -290,7 +290,7 @@ Linux 正式交付请使用 `godot/dist/ExcavatorSim-linux-x86_64.tar.gz`，该�
 
 ## Windows / Linux PC001 TCP（默认 ICT 传输）
 
-两平台默认均使用 can_replay 的 PC001 TCP transport：
+两平台默认均使用 PC001 TCP transport（Windows 接收端已迁移到 can_adapter）：
 gateway 作 **TCP 服务端**（默认 `0.0.0.0:5678`），ICT 侧运行现成的
 `socket_client_to_vcan.sh` 桥接到 vcan——**对端零改动**。
 
@@ -306,7 +306,7 @@ ExcavatorSim gateway.exe (--sink tcp)          ICT 侧 (LinuxPC)
   **启动/重启 Gateway** 只管理当前 Godot 实例创建的 Gateway 子进程；PC001 是否
   已握手由旁边的独立状态灯显示。
 - 手动运行：`gateway[.exe] --sink tcp --tcp-host 0.0.0.0 --tcp-port 5678`
-- 对端：`python3 -m tools.can_replay bridge --host <本机IP> --port 5678 --interface vcan0`
+- 对端：Windows 本机在 adapter 仓库执行 `python -m can_adapter output --output-mode mode1 --pc001-port 5678`（先确认 USB 接线模式）
 
 本机开发测试可使用仓库内独立的 PySide6 监视器，无需安装正式 PC001 对端：
 

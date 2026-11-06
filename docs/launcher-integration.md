@@ -1,3 +1,5 @@
+> 2026-11-06：运行链已迁移到统一 can_adapter；原 relay 进程、包装层和控制端口退役。Gateway 的 PC001 Server、会话身份、HTTP 退出和 Godot UDP 接口保持不变。旧 relay 描述保留为历史；当前契约见 C:/code/launcher/tools/can_adapter/docs/OUTPUT.md。
+
 # Launcher session integration
 
 Confirmed PRD: `.neo-trellis/prds/active/2026-11-05-can-controller-launcher/prd.md`.

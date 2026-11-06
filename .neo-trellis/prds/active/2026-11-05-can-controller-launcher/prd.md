@@ -6,6 +6,19 @@
 - Confirmed: 2026-11-05，用户在完整 PRD v1 展示后回复“按照规划进行开发吧”，并授权整理 launcher 目录、建立根 Git 管理，adapter/replay 保持独立 Git 管理。
 - Delivery evidence: implementation and offline/packaged checks delivered 2026-11-05; physical acceptance pending, PRD stays active.
 
+## 已确认增补：CAN菜单输入（2026-11-06）
+
+用户在评估方案后明确“按照你的推荐方案进行开发”。本增补取代下文“其余开关仅诊断”对这两个
+物理按键的限制：面板1（remote_mode字段）按下边沿切换主菜单；右手柄左键（horn字段）在菜单内确认。
+这些是应用输入绑定，不实现对应名称的设备功能。左摇杆在菜单内导航，菜单暂停时接收继续运行。
+按钮需先看到有效释放，摇杆需回中后新拨动；断线、字段失效、会话更换、失焦后重新门控。
+关闭菜单后运动输入重新回中，键盘/XInput保持可用，不写入全局Input动作。
+确认弹窗中面板1沿用返回行为先取消弹窗；主菜单中再次按下面板1关闭菜单。
+
+增补验证：`can_menu_input_test.gd`已通过边沿/保持/回中/重连/会话/失焦门控，以及真实菜单暂停、
+按钮确认、OptionButton下拉选择、确认弹窗取消和菜单开关的headless测试。
+真实CAN硬件的菜单手感和运行包验收仍待用户操作；本次未重建发行包，原PRD仍active。
+
 ## 目标与范围
 
 Windows 桌面/工控机可迁移交付，通过 Tauri 2 + React Launcher 定位工具、识别硬件、监督启动，用 CAN 手柄操作 ExcavatorSim，并定位故障和重新连接。目标机需 PCAN 驱动及匹配硬件。
@@ -91,3 +104,27 @@ Implementation delivered; physical acceptance pending. Do not archive yet.
 - Native Tauri window observed through desktop UI: Chinese overview and all four discovered runtime paths; configuration tab usable; window closed cleanly. No actual PCAN connection, no second-machine or physical operation acceptance claimed.
 - Cross-module docs: `docs/launcher-integration.md`, `.neo-trellis/modules/godot-client/can-controller.md`, launcher `docs/USER_GUIDE.md`, adapter `docs/SUPERVISION.md`.
 - Packaging correction: Windows frozen sidecar stdout can use a legacy codepage without environment overrides; service explicitly configures UTF-8 for its private JSON RPC. r2 release smoke passes without relying on caller PYTHONIOENCODING.
+
+## 2026-11-06 已确认修订：统一 CAN Adapter
+
+授权：用户认可推荐合并方案，要求保留亮点、允许大幅清理旧功能，并明确迁移完成后删除 replay 独立仓库。该授权 supersedes 原“replay 不修改且保留独立仓库”约束。
+
+范围：adapter 独立线程实现 PC001 客户端、三路 PCAN 发送、混合波特率、双 USB 模式、受管退出和分层健康；无 DBC 加载，Gateway 保留编码调度；Godot 接口不变。Launcher 移除 replay 生命周期/路径/包装/分发项，兼容旧配置。保留采集和原始历史数据，移除旧 replay 源码/环境/Git、dashboard、生成器和重复资源。实现细节由用户委托。
+
+验收：M1 两种映射及原始帧透传；M2 分片/非法包/断线/拥堵/退出不阻塞输入且不跨会话补发；M3 三进程启动、失败清理、重探测和旧配置迁移；M4 无 replay 运行依赖与仓库，历史采样迁出；M5 分发脚本保留 runtime 地图。实物双 USB 模式和外部接收仍属 AC-15，不能以模拟测试替代。
+
+迁移验证（2026-11-06）：M1/M2 adapter pytest 63 passed +25 subtests（双模式、精确分片、非法帧、RTR、拥堵超时、断线重连、部分初始化释放）；实际 Gateway TcpPc001Sink → adapter → 模拟 PCAN 联通通过。M3 Launcher 26 unittest 通过，含旧配置和输出未就绪回滚；前端 TypeScript/Vite、Tauri release、adapter EXE、service EXE 构建通过。M4 运行/构建依赖已移除，32 CSV 已复制且 SHA256 一致；删除旧仓库被执行策略拒绝（blocked by policy），目录仍在，物理删除未完成。M5 组装脚本保留两地图包强制要求；本轮未生成完整发行包，旧 dist 包不代表新实现。无硬件验收、无新 Git 提交。
+
+## 当前分发：ExcavatorLauncher-r4
+
+用户确认：本次及未来发行目录一律使用 `ExcavatorLauncher-rN`，不含日期；本次 r4，后续 r5、r6 递增。scripts/assemble_release.py 自动选择 dist 中现有最大 rN+1（历史基线 r3），目标已存在则拒绝覆盖。
+当前完整包：C:/code/launcher/dist/ExcavatorLauncher-r4，入口 ExcavatorLauncher.exe；复制整个目录。
+包含最新导出的 CAN 菜单游戏、统一收发 Adapter、Launcher/service 和重新构建的 Gateway；runtime 仅 service/adapter/gateway/game，无 relay。game/maps 包含 construction.pck、urban.pck，保留 Terrain3D DLL 及许可文件。
+验证：output/release-smoke-r4.json passed=true；实际冻结监督服务从临时目录发现相对路径、启动 headless 游戏、保存配置、导出诊断及正常停止；实际 Gateway 身份与正常退出通过。146 个文件 SHA256 核验通过。真实 PCAN/USB 模式及外部接收验收仍待用户验证。
+旧日期目录为历史包，不代表当前发行；不自动删除。构建时间仍可记录于 manifest，目录名禁止日期。旧 replay 仓库删除被执行策略拒绝，仍在磁盘但不参与 r4 构建或运行。
+
+M5 已验证：新整包实际包含两地图且文件哈希一致。本条 supersedes 前次“未生成完整发行包”的阶段状态。M4 旧目录删除仍未完成，AC-15 实物验收未完成，PRD 保持 active。
+
+## 知识与提交边界补充
+
+r4 是构建时未提交工作区的快照，build-manifest.json 如实保留当时的 HEAD/status 和文件哈希。后续源码提交不重写已分发包的来源历史。r4 含 CAN 菜单扩展；物理按键的原协议名仍不等于设备功能实现。当前剩余事项为实物验收及策略阻止的 replay 目录清理；不宣称全部验收完成。

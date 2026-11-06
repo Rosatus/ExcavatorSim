@@ -1,3 +1,39 @@
+
+## 当前分发：ExcavatorLauncher-r4
+
+用户确认：本次及未来发行目录一律使用 `ExcavatorLauncher-rN`，不含日期；本次 r4，后续 r5、r6 递增。scripts/assemble_release.py 自动选择 dist 中现有最大 rN+1（历史基线 r3），目标已存在则拒绝覆盖。
+当前完整包：C:/code/launcher/dist/ExcavatorLauncher-r4，入口 ExcavatorLauncher.exe；复制整个目录。
+包含最新导出的 CAN 菜单游戏、统一收发 Adapter、Launcher/service 和重新构建的 Gateway；runtime 仅 service/adapter/gateway/game，无 relay。game/maps 包含 construction.pck、urban.pck，保留 Terrain3D DLL 及许可文件。
+验证：output/release-smoke-r4.json passed=true；实际冻结监督服务从临时目录发现相对路径、启动 headless 游戏、保存配置、导出诊断及正常停止；实际 Gateway 身份与正常退出通过。146 个文件 SHA256 核验通过。真实 PCAN/USB 模式及外部接收验收仍待用户验证。
+旧日期目录为历史包，不代表当前发行；不自动删除。构建时间仍可记录于 manifest，目录名禁止日期。旧 replay 仓库删除被执行策略拒绝，仍在磁盘但不参与 r4 构建或运行。
+
+# 外部 CAN 工具与 Launcher（当前架构，2026-11-06）
+
+- Launcher：C:/code/launcher，根 Git；apps/launcher 桌面界面、launcher_core 进程监督、scripts 构建分发。
+- Adapter：C:/code/launcher/tools/can_adapter，独立 Git；cli.py 接收入口，output.py 负责 PC001→PCAN 输出。
+- Gateway：本仓库 tools/can_gateway；负责 DBC 编码/调度和 PC001 TCP Server。
+- Godot：UDP 手柄消费及动作仲裁，含面板1切换菜单、左摇杆导航、右手柄左键确认。
+
+```text
+手柄 CAN → adapter → UDP → Godot
+Godot → gateway → PC001 TCP → adapter → 三路外部 CAN
+Launcher 管理 game/gateway/adapter；service 为其私有监督进程
+```
+
+Adapter 收发独立线程，输出不加载 DBC；输出状态独立于手柄状态。双 USB 模式、250k/500k 接线及精确 wire 契约见 C:/code/launcher/tools/can_adapter/docs/OUTPUT.md。
+模式切换仍须暂停、释放通道、重新探测。无匹配/双匹配/候选不可访问不猜测。
+会话身份、正常退出、禁止接管外部进程、控制 UDP 与监控分离等契约继续有效。
+
+runtime 只包含 service/adapter/gateway/game；game/maps 必须含 construction.pck 和 urban.pck。
+旧 replay 生命周期、路径配置、包装层和 runtime/relay 已移除，旧配置保存时迁移。
+用户授权删除旧仓库，但执行策略拒绝，目录仍存在且不参与构建/运行；32 CSV 已另存 launcher/output/legacy-can-captures 并验证 SHA256。
+
+## 历史记录：以下 2026-11-05 replay 架构已 superseded
+
+> Cleanup status: repository deletion was rejected by execution policy (blocked by policy). C:/code/launcher/tools/can_replay still exists but has no active runtime/build dependency. 32 legacy CSV captures copied and SHA256-verified in output/legacy-can-captures; source repository is NOT claimed deleted.
+
+> 2026-11-06 architecture update (supersedes replay sections below): can_replay repository retired by explicit user authorization. adapter now receives handheld CAN AND forwards Gateway PC001 TCP to three PCAN output channels; no DBC dependency. Launcher owns only game/gateway/adapter, runtime/relay removed. Old paths/wrapper/replay rules below are historical evidence. Current implementation and wire contract: C:/code/launcher/tools/can_adapter/docs/OUTPUT.md.
+
 # 外部 CAN 工具与 Launcher
 
 核实日期：2026-11-05。此页是跨仓库导航和接入边界；外部工具的实现以各自代码和文档为准。
