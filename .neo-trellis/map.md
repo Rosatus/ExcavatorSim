@@ -34,4 +34,4 @@ Current contracts remain binding. Historical task plans do not automatically
 become contracts. Import provenance is retained under migration/ and is only
 needed for migration audits or cleanup, using .neo-trellis/skills/migrate.md.
 
-Current distribution: `C:/code/launcher/dist/ExcavatorLauncher-r4`. Confirmed naming: `ExcavatorLauncher-rN`, no dates; next r5. See Launcher/external CAN tools module for validation.
+Current distribution: `C:/code/launcher/dist/ExcavatorLauncher-r5`. Confirmed naming: `ExcavatorLauncher-rN`, no dates; next r6. See Launcher/external CAN tools module for validation.

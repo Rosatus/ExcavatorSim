@@ -1,3 +1,8 @@
+## 当前发行与前端复核（2026-11-06）
+
+Launcher 当前完整发行更新为 C:/code/launcher/dist/ExcavatorLauncher-r5（取代下方 r4 当前版本描述，r4记录作为历史保留）。r5包含新前端，交付证据 output/release-smoke-r5.json passed=true；146文件哈希复核通过。
+本轮前端review修正正常null错误误报与缓存遥测误判实时状态，监督服务新增status_age_ms。TypeScript/Vite与27项监督测试通过；修正尚未重建进入r5，下一版需一起重建前端与service。当前视觉截图检查不替代实物操作验收。详见launcher/.neo-trellis/modules/launcher.md。
+
 
 ## 当前分发：ExcavatorLauncher-r4
 
