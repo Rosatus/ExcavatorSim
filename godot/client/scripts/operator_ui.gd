@@ -1035,7 +1035,10 @@ func _start_product_gameplay() -> void:
 		_on_start_pressed()
 
 
+var _can_menu_input = preload("res://scripts/can_menu_input.gd").new()
+
 func _process(delta: float) -> void:
+	_poll_can_menu()
 	_sync_dtm_visibility()
 	if _elevation_hud != null:
 		_elevation_hud.visible = _elevation_enabled and _panel_collapsed and not _dtm_open and not _fence_open
@@ -1104,6 +1107,75 @@ func get_control_for_test(id: String) -> Control:
 		"earthwork_roughness": _earthwork_roughness_button,
 	}.get(id) as Control
 
+
+func _poll_can_menu() -> void:
+	var router := get_node_or_null("/root/CanInputRouter")
+	if router == null:
+		return
+	var commands: Dictionary = _can_menu_input.sample(router.get_status_snapshot(), get_window().has_focus(), not _panel_collapsed)
+	_apply_can_menu_commands(commands)
+
+func _apply_can_menu_commands(commands: Dictionary) -> void:
+	if commands.toggle:
+		if _confirmation.visible:
+			_confirmation.hide()
+			_on_destructive_canceled()
+		elif _dtm_file != null and _dtm_file.visible:
+			_dtm_file.hide()
+		else:
+			var focused_option := get_viewport().gui_get_focus_owner() as OptionButton
+			if focused_option != null:
+				focused_option.get_popup().hide()
+			_on_panel_toggle_pressed()
+		return
+	if _panel_collapsed:
+		return
+	var direction: Vector2i = commands.direction
+	var target: Window = get_window()
+	if _confirmation.visible:
+		target = _confirmation
+	elif _dtm_file != null and _dtm_file.visible:
+		target = _dtm_file
+	# Dialogs/popups own their GUI focus, including OptionButton dropdowns.
+	while true:
+		var child_window: Window = null
+		for child in target.get_children():
+			if child is Window and child.visible:
+				child_window = child
+		if child_window == null:
+			break
+		target = child_window
+	var popup := get_viewport().gui_get_focus_owner() as OptionButton
+	if popup != null and popup.get_popup().visible:
+		var menu := popup.get_popup()
+		if direction.y != 0:
+			var index := menu.get_focused_item()
+			for attempt in menu.item_count:
+				index = wrapi(index + direction.y, 0, menu.item_count)
+				if not menu.is_item_disabled(index) and not menu.is_item_separator(index):
+					menu.set_focused_item(index)
+					break
+		if commands.accept:
+			var index := menu.get_focused_item()
+			if index >= 0 and not menu.is_item_disabled(index) and not menu.is_item_separator(index):
+				popup.select(index)
+				menu.hide()
+				popup.item_selected.emit(index)
+		return
+	if target == get_window() and direction.y != 0:
+		_move_menu_focus(direction.y)
+	elif direction != Vector2i.ZERO:
+		_can_menu_gui_key(target, KEY_DOWN if direction.y > 0 else KEY_UP if direction.y < 0 else KEY_RIGHT if direction.x > 0 else KEY_LEFT)
+	if commands.accept:
+		_can_menu_gui_key(target, KEY_ENTER)
+
+func _can_menu_gui_key(target: Window, key: Key) -> void:
+	# Viewport-local GUI dispatch, never Input.parse_input_event/action_press.
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = pressed
+		target.push_input(event)
 
 func _input(event: InputEvent) -> void:
 	if _dtm_file != null and _dtm_file.visible:
@@ -2187,6 +2259,10 @@ func _set_panel_collapsed(collapsed: bool) -> void:
 		dock.visible = collapsed
 	if not changed:
 		return
+	_can_menu_input._centered = false
+	var can_router := get_node_or_null("/root/CanInputRouter")
+	if can_router != null:
+		can_router.reset_arming()
 	if _camera != null:
 		_camera.set_menu_input_blocked(not collapsed)
 	if not collapsed:

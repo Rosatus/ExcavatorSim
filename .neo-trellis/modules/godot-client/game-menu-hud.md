@@ -2,6 +2,14 @@
 
 ## Current product contract (2026-09-09)
 
+CAN menu extension (confirmed 2026-11-06): panel1 toggles the main menu, left stick navigates (center <0.3,
+deflect >=0.5, one move until recentered), right-handle left button confirms. Physical bindings use existing
+remote_mode/horn IPC field names without assigning their old equipment meanings. OperatorUI uses a separate
+`can_menu_input.gd` gate and local GUI dispatch while paused; OptionButton dropdowns retain native item-selected
+callbacks. Confirm dialogs default Cancel and panel1 cancels the dialog first. Motion arming resets on menu
+transitions; UI requires valid release/center after disconnect or focus loss. Tests: can_menu_input_test.gd;
+hardware acceptance pending. Shipped in ExcavatorLauncher-r4 with packaged headless lifecycle verified. Existing keyboard/XInput navigation remains unchanged.
+
 Startup model (confirmed 2026-11-03): the product main scene defaults to
 `sy135neo`. `main_map.gd` still applies a nonempty `MapCatalog.retained_model_id`
 when reloading/switching maps, preserving the operator's current model within

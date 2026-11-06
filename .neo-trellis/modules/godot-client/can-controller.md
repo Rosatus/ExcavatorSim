@@ -4,6 +4,17 @@ Confirmed requirements: [active PRD](../../prds/active/2026-11-05-can-controller
 
 ## Observed implementation
 
+- 2026-11-06 menu extension supersedes the earlier native-only menu restriction below. `can_menu_input.gd`
+  derives UI-only edges from validated router status: remote_mode=panel1 toggle, horn=right-handle left confirm,
+  physical left stick=menu navigation (positive X left, positive Y down). Button release and stick center gates
+  reset on invalidity/disconnect/session/focus; main-menu entry gates confirm and stick. No motion ownership required.
+  OperatorUI dispatches paired local GUI key events, not global Input actions; OptionButton dropdown selection
+  uses its selected-item API/signal. Paused receive remains active; closing/opening menu resets motion arming.
+  `tests/can_menu_input_test.gd` covers gates and real paused menu, checkbox, dropdown, confirmation and resume.
+  Physical hardware feel remains pending. The earlier unbuilt-package status is superseded by
+  `C:/code/launcher/dist/ExcavatorLauncher-r4`: freshly exported game includes this change;
+  packaged headless lifecycle passed (launcher/output/release-smoke-r4.json).
+
 - `CanInputRouter` autoload (`can_input_router.gd`, class `ControllerInputRouter`) binds loopback UDP 29780; `EXCAVATOR_CAN_INPUT_PORT` overrides it. Headless runs disable binding/arbitration unless `EXCAVATOR_CAN_INPUT_ENABLE=1`; focused tests explicitly exercise the runtime boundary.
 - `ingest` validates version/type/device, session, integer sequence, booleans, finite normalized axis values, buttons and stale/invalid lists. It rejects duplicate/old sequence and retired sessions for this game process. Freshness uses local receive time with a 200ms limit. No CAN transmit API exists here.
 - Receive drain is bounded to 512 packets per update. If queued packets remain, discard the entire batch and all subsequent backlog through its tail, invalidate CAN freshness and arming, and wait for fresh neutral/operation. Applying a partially drained batch with a new local timestamp would incorrectly turn historical motion into fresh control. A focused UDP regression uses a small drain budget to reproduce this independently of OS socket buffer size.
@@ -17,7 +28,7 @@ Confirmed requirements: [active PRD](../../prds/active/2026-11-05-can-controller
 
 ## Contracts / traps
 
-Do not inject CAN into global Input actions: CAN release must not release a key physically held by another source. Movement consumers must read through the router; menu actions deliberately remain native. A `connected` snapshot alone is not proof of every signal's validity. Invalid emergency-stop false is only decoder neutral placeholder, never a safety assertion; this PRD does not implement emergency-stop/engine/remote-mode interlocks.
+Do not inject CAN into global Input actions: CAN release must not release a key physically held by another source. Movement consumers must read through the router; menu actions may use the separately gated UI-only CAN path confirmed 2026-11-06. A `connected` snapshot alone is not proof of every signal's validity. Invalid emergency-stop false is only decoder neutral placeholder, never a safety assertion; this PRD does not implement emergency-stop/engine/remote-mode interlocks.
 
 Controller neutral means input zero, not zero machine velocity. Native physics/inertia remain authoritative. Aux selector level is a continuous routing choice, not a reliable event stream. This snapshot protocol cannot promise delivery of every short button press.
 
