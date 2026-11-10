@@ -1700,6 +1700,9 @@ func _configure_model_selector() -> void:
 	_model_selector.add_item(UIStrings.model_name("sy155w"))
 	_model_selector.set_item_metadata(4, "sy155w")
 	_model_selector.tooltip_text = "Choose an excavator model. Switching starts a fresh work session."
+	if not OS.get_environment("EXCAVATOR_LAUNCHER_SESSION").is_empty() and not OS.get_environment("EXCAVATOR_DEMO_MODEL").is_empty():
+		_model_selector.disabled = true
+		_model_selector.tooltip_text = "演示机型由 Launcher 管理；请停止演示后切换。"
 	_model_selector.item_selected.connect(_on_model_selected)
 
 

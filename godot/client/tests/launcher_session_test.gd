@@ -65,6 +65,19 @@ func _run() -> void:
 	_check(launcher.get_status_snapshot().ready, "initialized paused product remains ready")
 	product.state.last_error = {"code": "model_failed"}
 	_check(not launcher.get_status_snapshot().ready, "product initialization error blocks readiness")
+	product.state.last_error = {}
+	OS.set_environment("EXCAVATOR_LAUNCHER_MODE", "demo")
+	OS.set_environment("EXCAVATOR_LAUNCHER_SESSION", "test-session")
+	OS.set_environment("EXCAVATOR_DEMO_MODEL", "sy135")
+	_check(not launcher.get_status_snapshot().ready, "demo rejects a different initialized model")
+	OS.set_environment("EXCAVATOR_DEMO_MODEL", "sy135neo")
+	_check(launcher.get_status_snapshot().ready, "demo accepts exactly selected model")
+	var locked_product = load("res://scripts/product_session.gd").new()
+	_check(not locked_product.request_model_switch("sy135"), "demo model switch is blocked before mutation")
+	locked_product.free()
+	OS.unset_environment("EXCAVATOR_DEMO_MODEL")
+	OS.unset_environment("EXCAVATOR_LAUNCHER_MODE")
+	OS.unset_environment("EXCAVATOR_LAUNCHER_SESSION")
 	product.free()
 	presentation.free()
 	command.command = "pause"

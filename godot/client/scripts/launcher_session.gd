@@ -120,10 +120,13 @@ func get_status_snapshot() -> Dictionary:
 	var lifecycle_ready: bool = product_state.get("lifecycle", "stopped") in ["running", "paused"]
 	var product_error: Variant = product_state.get("last_error", {})
 	var product_valid: bool = product_error is Dictionary and product_error.is_empty()
+	var demo_model := OS.get_environment("EXCAVATOR_DEMO_MODEL")
+	if OS.get_environment("EXCAVATOR_LAUNCHER_MODE") == "demo":
+		product_valid = product_valid and not demo_model.is_empty() and product_state.get("active_model_id", "") == demo_model
 	return {"version": 1, "type": "game_status", "session": session,
 		"pid": OS.get_process_id(), "sequence": _sequence,
 		"ready": _error.is_empty() and not _exiting and model_ready and lifecycle_ready and product_valid,
-		"paused": get_tree().paused, "exiting": _exiting, "error": _error,
+		"paused": get_tree().paused, "exiting": _exiting, "error": _error, "demo_interface_version": 1,
 		"can": can_state, "gateway": gateway, "product": product_state,
 		"last_command_sequence": _last_command_sequence, "request": _request.duplicate()}
 

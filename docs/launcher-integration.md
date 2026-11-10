@@ -2,6 +2,8 @@
 
 # Launcher session integration
 
+2026-11-10 demo extension: EXCAVATOR_LAUNCHER_MODE=demo plus EXCAVATOR_DEMO_MODEL selects and locks the initial product model. Model selection UI is disabled for that session. Telemetry waits for the matching model. game_status includes demo_interface_version=1; demo readiness requires the requested model. Standalone/simulation/CAN behavior stays unchanged. Required by C:/code/launcher/.neo-trellis/prds/active/2026-11-10-single-device-demo/prd.md. Exported release templates cannot run an external --script bootstrap; distribute the updated game executable.
+
 Confirmed PRD: `.neo-trellis/prds/active/2026-11-05-can-controller-launcher/prd.md`.
 
 An ordinary game launch keeps the existing Gateway supervision. A nonempty

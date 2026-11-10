@@ -141,6 +141,10 @@ func _ensure_ack_bound() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if _externally_managed and OS.get_environment("EXCAVATOR_LAUNCHER_MODE") == "demo":
+		var product := get_tree().root.find_child("ProductSession", true, false)
+		if product == null or product.get("active_model_id") != OS.get_environment("EXCAVATOR_DEMO_MODEL"):
+			return
 	if _externally_managed and not _external_gateway_enabled:
 		return
 	# Headless runs never auto-spawn; skipping the auto-bind keeps tests from
