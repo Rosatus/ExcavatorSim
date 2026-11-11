@@ -25,6 +25,16 @@ separate `done()` check against cancellation. Evidence: focused
 `test_replay_lifecycle.py` covers real worker threads, cancellation through
 asyncio, barrier-controlled admission/stop races and subsequent valid requests.
 
+Runtime lifecycle commands follow the same Future ownership rule. Cancellation
+of an asyncio command waiter before claim skips the queued reset/start/pause;
+once the tick claims a command, its mutation and published result complete even
+if the caller stops waiting. Claim shares the existing submission/shutdown lock,
+while completion callbacks remain outside it. The session cache retains the same
+terminal Future for duplicate command IDs. Shutdown rejection also claims before
+completion to avoid a done-check/cancel race. `test_runtime_cancellation.py` covers
+legacy and motion-only workers, unchanged epoch on cancelled reset, exactly-once
+running reset, following commands, duplicate IDs and shutdown callback reentry.
+
 ## Cross-layer rule
 
 Godot may consume snapshots, patches, and pose state and may maintain local colliders or visual particles. It must not write physics transforms, terrain heights, bucket volume, or replay cursors back to Python in the first release.

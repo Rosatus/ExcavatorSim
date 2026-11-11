@@ -448,10 +448,17 @@ class RuntimeController:
         applied: list[_QueuedCommand] = []
         reset_applied = False
         for _ in range(COMMANDS_PER_TICK):
-            try:
-                queued = self._commands.get_nowait()
-            except queue.Empty:
-                break
+            with self._submit_lock:
+                if self._stop_event.is_set():
+                    break
+                try:
+                    queued = self._commands.get_nowait()
+                except queue.Empty:
+                    break
+                # Claim before lifecycle mutation. Cancellation may skip queued
+                # work but cannot revoke a reset already owned by this tick.
+                if not self._claim_command(queued):
+                    continue
             try:
                 reset_applied = self._apply_command(queued.command) or reset_applied
             except RuntimeError as exc:
@@ -585,13 +592,19 @@ class RuntimeController:
             )
         return snapshot
 
+    @staticmethod
+    def _claim_command(queued: _QueuedCommand) -> bool:
+        if queued.future.done() and not queued.future.cancelled():
+            return False
+        return queued.future.set_running_or_notify_cancel()
+
     def _fail_pending(self, error: RuntimeCommandError) -> None:
         while True:
             try:
                 queued = self._commands.get_nowait()
             except queue.Empty:
                 break
-            if not queued.future.done():
+            if self._claim_command(queued):
                 queued.future.set_exception(error)
 
 

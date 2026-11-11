@@ -22,6 +22,8 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `8c8f2da` | Transfer support compares each point against its own baseline and captures precise tracking offsets | New corridor baseline and existing surface-job contract tests; independent initial and follow-up review |
 | `29670e7` | FPS/quality saves retain the requested window mode and failed-save pending pair | Expanded video-settings regression and independent review |
 | `c5b75ae` | Malformed RRD epoch metadata returns invalid_rrd instead of escaping as a server error | Nine actual-file invalid cases, four existing RRD checks and HTTP recovery/non-replacement |
+| `ca4cb98` | Replay cancellation and shutdown arbitrate ownership before mutation or completion | Eleven focused threaded/barrier regressions plus four existing replay checks; independent review |
+| Runtime cancellation batch (this commit) | Cancelled queued lifecycle commands cannot mutate state or terminate the simulation thread | Five new legacy/motion-only cases plus nine existing runtime checks; independent review |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -44,6 +46,11 @@ outside these commits.
 - DTM parser/model entry points received a bounded static read; no new defect
   was established. Geometry, automatic work, rendering/performance and the rest
   of the repository remain eligible for continued review.
+- Voxel transaction review covered reset/generation guards, asynchronous prepared
+  revisions, material/deposit reservations, off-zone deposits and caller teardown.
+  No new high-confidence P1/P2 defect was established in that bounded read;
+  intentional sparse coverage, overflow discard and delayed collision remain
+  documented behavior. Report: `voxel-transaction-review/voxel-transaction-review.md`.
 
 ## Producer restart isolation (implemented, 2026-11-11)
 
@@ -144,6 +151,16 @@ the final cancellation-notification refinement reran only the 11 affected tests.
 Ruff/format and focused strict mypy pass. Evidence: `replay-fix-handoff.md`,
 `replay-fix-final.log`, `replay-fix-review.md`. These services belong to the optional
 legacy backend profile, not the product-default gateway-only path.
+
+Runtime lifecycle commands had the same cancellation defect: cancelling an
+asyncio reset waiter before execution still changed the epoch, then completion
+raised `InvalidStateError` and terminated the simulation thread. Commands now
+claim their Future under the submission/shutdown lock before mutation. Cancelled
+queued work is skipped; claimed work finishes and cached duplicate IDs retain
+their original outcome. Completion callbacks remain outside the lock. Five new
+cases and nine existing runtime checks passed, with Ruff and focused strict mypy.
+Independent review found no high-confidence introduced defect. Evidence is in
+`runtime-cancellation/`; the existing bounded shutdown join is unchanged.
 
 ## Evidence location
 
