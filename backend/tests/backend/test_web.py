@@ -25,6 +25,49 @@ async def _receive_type(ws: ClientWebSocketResponse, expected: str) -> dict[str,
     raise AssertionError(f"did not receive message type {expected!r}")
 
 
+@pytest.mark.parametrize(
+    ("payload", "error_code"),
+    [
+        ({"type": []}, "unknown_message_type"),
+        ({"type": {}}, "unknown_message_type"),
+        ({"type": "ping", "id": "overflow", "client_sent_ms": 10**400}, "non_finite_number"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_malformed_message_returns_error_without_losing_session(
+    tmp_path: Path, payload: dict[str, object], error_code: str
+) -> None:
+    frontend = tmp_path / "dist"
+    frontend.mkdir()
+    manager = RuntimeSessionManager(model_id="sy135", profile="gateway-only")
+    client = TestClient(TestServer(create_app(manager, frontend_dir=frontend)))
+    await client.start_server()
+    try:
+        origin = str(client.make_url("/")).rstrip("/")
+        ws = await client.ws_connect("/ws", headers={"Origin": origin})
+        await ws.send_json(
+            {
+                "type": "hello",
+                "protocol_version": "godot-pinocchio-v4",
+                "capabilities": ["input_snapshot", "commands"],
+            }
+        )
+        hello = await _receive_type(ws, "hello_ack")
+        await ws.send_json(payload)
+        error = await _receive_type(ws, "error")
+        assert error["code"] == error_code
+        assert error["recoverable"] is True
+        await ws.send_json({"type": "ping", "id": "still-connected", "client_sent_ms": 123})
+        pong = await _receive_type(ws, "pong")
+        assert pong["id"] == "still-connected"
+        assert pong["client_sent_ms"] == 123
+        assert manager.established_session_count == 1
+        assert manager.runtime.stream_epoch == hello["simulation_epoch"]
+        await ws.close()
+    finally:
+        await client.close()
+
+
 @pytest.mark.asyncio
 async def test_motion_only_negotiates_capabilities_and_rejects_optional_routes(
     model: ExcavatorModel, calibration: MachineCalibration, tmp_path: Path

@@ -10,6 +10,15 @@ The transport catches these errors at the boundary and serializes an `error` mes
 
 Validate untrusted JSON once in `protocol.py` before constructing dataclasses. Validate terrain specs before staging previews. Validate GLB bytes, schema, bounds, allowlisted filenames, and SHA-256 digests in `visual_assets.py` before serving or exposing assets.
 
+Observed boundary correction: validate that the message discriminator is a string
+before hash-set membership; JSON arrays/objects are unhashable. JSON Schema's
+`number` also does not guarantee Python float representability: `client_sent_ms`
+uses checked finite conversion for input snapshots, feedback and ping. Invalid
+types and oversized integer timestamps must raise `ProtocolError`, not escape as
+`TypeError`/`OverflowError`. Focused protocol/WebSocket regressions verify a
+recoverable error followed by a successful ping on the same session; ordinary
+timestamps and full unsigned-64-bit input sequences remain accepted.
+
 ## Failure semantics
 
 - Invalid input is rejected without mutating authority state.

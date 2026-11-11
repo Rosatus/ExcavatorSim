@@ -13,6 +13,7 @@ from babylon_sim.protocol import (
     CommandMessage,
     HelloMessage,
     InputMessage,
+    PingMessage,
     PlaybackMessage,
     ProtocolError,
     TerrainMessage,
@@ -191,6 +192,8 @@ def test_input_and_command_decode_to_typed_messages() -> None:
     [
         ('{"type":"view_state"}', "wrong_direction"),
         ('{"type":"unknown"}', "unknown_message_type"),
+        ('{"type":[]}', "unknown_message_type"),
+        ('{"type":{}}', "unknown_message_type"),
         ('{"type":"ping","id":"p","client_sent_ms":NaN}', "invalid_json"),
         ('{"type":"command","id":"","command":"start"}', "schema_validation_failed"),
     ],
@@ -199,6 +202,49 @@ def test_invalid_client_messages_fail_closed(raw: str, code: str) -> None:
     with pytest.raises(ProtocolError) as rejected:
         decode_client_message(raw)
     assert rejected.value.code == code
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"type": "ping", "id": "timestamp"},
+        {
+            "type": "input_snapshot",
+            "client_sequence": (1 << 64) - 1,
+            "connected": True,
+            "focused": True,
+            "axes": [0, 0, 0, 0],
+        },
+        {
+            "type": "bucket_load_feedback",
+            "protocol_version": "godot-pinocchio-v4",
+            "session_id": "session",
+            "simulation_epoch": "epoch",
+            "model_id": "sy135",
+            "model_version": "sy135-reference-urdf-v1",
+            "world_generation": 1,
+            "authority_generation": 1,
+            "client_sequence": 1,
+            "payload_mass_kg": 0,
+            "center_of_mass_local": [0, 0, 0],
+            "fill_ratio": 0,
+            "resistance": 0,
+            "quality": "balanced",
+        },
+    ],
+)
+def test_client_timestamps_require_finite_float_representation(payload: dict[str, object]) -> None:
+    with pytest.raises(ProtocolError) as rejected:
+        decode_client_message(json.dumps({**payload, "client_sent_ms": 10**400}))
+    assert rejected.value.code == "non_finite_number"
+    assert rejected.value.recoverable
+
+    for timestamp in (0, 123, 1.7976931348623157e308):
+        message = decode_client_message(json.dumps({**payload, "client_sent_ms": timestamp}))
+        assert isinstance(message, (InputMessage, BucketLoadFeedbackMessage, PingMessage))
+        assert message.client_sent_ms == timestamp
+        if isinstance(message, InputMessage):
+            assert message.client_sequence == (1 << 64) - 1
 
 
 def test_message_size_and_unsigned_64_bit_sequence_are_enforced() -> None:

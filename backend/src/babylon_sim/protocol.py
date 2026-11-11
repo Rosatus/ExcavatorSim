@@ -251,6 +251,18 @@ def _reject_nonfinite(value: object) -> None:
             _reject_nonfinite(item)
 
 
+def _finite_float(value: int | float) -> float:
+    try:
+        converted = float(value)
+    except OverflowError as exc:
+        raise ProtocolError(
+            "non_finite_number", "number is outside the finite floating-point range"
+        ) from exc
+    if not math.isfinite(converted):
+        raise ProtocolError("non_finite_number", "number must have a finite floating-point value")
+    return converted
+
+
 def _parse_json(raw: str | bytes, *, max_bytes: int) -> dict[str, Any]:
     encoded = raw.encode("utf-8") if isinstance(raw, str) else raw
     if len(encoded) > max_bytes:
@@ -279,6 +291,8 @@ def _parse_json(raw: str | bytes, *, max_bytes: int) -> dict[str, Any]:
 def decode_client_message(raw: str | bytes, *, max_bytes: int = MAX_MESSAGE_BYTES) -> ClientMessage:
     payload = _parse_json(raw, max_bytes=max_bytes)
     message_type = payload.get("type")
+    if not isinstance(message_type, str):
+        raise ProtocolError("unknown_message_type", "message type must be a string")
     if message_type not in CLIENT_MESSAGE_TYPES:
         code = "wrong_direction" if message_type in SERVER_MESSAGE_TYPES else "unknown_message_type"
         raise ProtocolError(code, "message type is not accepted from a client")
@@ -322,7 +336,7 @@ def decode_client_message(raw: str | bytes, *, max_bytes: int = MAX_MESSAGE_BYTE
             connected=payload["connected"],
             focused=payload["focused"],
             operator_axes=operator_axes,
-            client_sent_ms=float(payload["client_sent_ms"]),
+            client_sent_ms=_finite_float(payload["client_sent_ms"]),
         )
     if message_type == "command":
         return CommandMessage(payload["id"], payload["command"])
@@ -356,13 +370,13 @@ def decode_client_message(raw: str | bytes, *, max_bytes: int = MAX_MESSAGE_BYTE
             fill_ratio=float(payload["fill_ratio"]),
             resistance=float(payload["resistance"]),
             quality=payload["quality"],
-            client_sent_ms=float(payload["client_sent_ms"]),
+            client_sent_ms=_finite_float(payload["client_sent_ms"]),
         )
     if message_type == "simulation_truth_shadow":
         return SimulationTruthShadowMessage(cast(dict[str, Any], payload["snapshot"]))
     if message_type == "sensor_telemetry_batch":
         return SensorTelemetryBatchMessage(payload)
-    return PingMessage(payload["id"], float(payload["client_sent_ms"]))
+    return PingMessage(payload["id"], _finite_float(payload["client_sent_ms"]))
 
 
 def encode_server_message(message: dict[str, object]) -> str:
