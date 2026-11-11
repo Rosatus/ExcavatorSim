@@ -88,6 +88,15 @@ Evidence: `TcpPc001HandshakeTest` and the loopback fragmented-read/frame-deliver
 regression in `tools/can_gateway/tests/test_pc001_sink.py`. These establish stream
 handling and unchanged frame bytes, not physical CAN/receiver acceptance.
 
+Idle disconnect correction: accepted handshake whitespace can arrive in a later
+TCP read. `_probe_alive` consumes at most 32 bytes per idle poll, permits only
+whitespace after the token and disconnects on EOF or unexpected non-whitespace
+input (PC001 has no subsequent client commands). Repeated `MSG_PEEK` on an unread
+CR/LF hid EOF indefinitely and prevented replacement clients from connecting.
+Real loopback regressions split the whitespace-wrapped handshake into single-byte
+reads, half-close the idle peer, then require offline state and successful frame
+delivery to a replacement peer; unexpected post-handshake data is also covered.
+
 ## Recording segment file ownership
 
 Observed correction: wall-clock names have one-second resolution, so stopping and

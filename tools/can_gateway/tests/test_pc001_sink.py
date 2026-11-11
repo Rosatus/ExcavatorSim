@@ -194,6 +194,47 @@ class TcpPc001SinkTest(unittest.TestCase):
         self.assertFalse(self.sink.is_handshake_connected())
         replacement.close()
 
+    def test_fragmented_handshake_tail_does_not_hide_idle_disconnect(self) -> None:
+        self.sink.close()
+
+        class FragmentedReadSink(TcpPc001Sink):
+            def _handshake(self, client):
+                fragmented = Mock(wraps=client)
+                fragmented.recv.side_effect = lambda count: client.recv(min(count, 1))
+                return super()._handshake(fragmented)
+
+        self.sink = FragmentedReadSink("127.0.0.1", self.port)
+        client = _Client(self.port, handshake=b" \tPC001\r\n")
+        try:
+            self.assertTrue(self.wait_handshake_state(True))
+            client.sock.shutdown(socket.SHUT_WR)
+            self.assertTrue(self.wait_handshake_state(False))
+        finally:
+            client.close()
+        replacement = _Client(self.port)
+        try:
+            self.assertTrue(self.wait_handshake_state(True))
+            self.sink.append(0x256, b"\x42" * 8)
+            self.assertEqual(replacement.recv_batch(), (1, [(0x256, b"\x42" * 8)]))
+        finally:
+            replacement.close()
+
+    def test_unexpected_client_data_disconnects_and_allows_reconnect(self) -> None:
+        client = _Client(self.port)
+        try:
+            self.assertTrue(self.wait_handshake_state(True))
+            client.sock.sendall(b"not-a-client-command")
+            self.assertTrue(self.wait_handshake_state(False))
+        finally:
+            client.close()
+        replacement = _Client(self.port)
+        try:
+            self.assertTrue(self.wait_handshake_state(True))
+            self.sink.append(0x256, b"\x43" * 8)
+            self.assertEqual(replacement.recv_batch(), (1, [(0x256, b"\x43" * 8)]))
+        finally:
+            replacement.close()
+
     def test_bad_handshake_rejected_then_recovery(self) -> None:
         bad = _Client(self.port, handshake=b"WRONG")
         bad.close()

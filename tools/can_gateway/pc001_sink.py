@@ -321,17 +321,19 @@ class TcpPc001Sink:
             return not self._closing and self._client is client
 
     def _probe_alive(self, client: socket.socket) -> None:
-        """Detect peer disconnects while idle; recv raises on EOF/reset.
-
-        Uses MSG_PEEK so no data is consumed (protocol is server->client only).
-        """
+        """Consume delayed handshake whitespace so idle EOF remains observable."""
         time.sleep(0.05)
         try:
             client.setblocking(False)
             try:
-                data = client.recv(1, socket.MSG_PEEK)
+                # One bounded read per poll. Peeking at a trailing CR/LF forever
+                # hides EOF and prevents this single-client service accepting
+                # the next connection. No client commands follow the handshake.
+                data = client.recv(MAX_HANDSHAKE_BYTES)
                 if data == b"":
                     raise ConnectionError("peer closed")
+                if data.strip():
+                    raise ConnectionError("unexpected client data after PC001 handshake")
             except BlockingIOError:
                 pass
             finally:
