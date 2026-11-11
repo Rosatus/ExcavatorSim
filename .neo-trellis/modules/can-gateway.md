@@ -109,3 +109,13 @@ writers and names retained from previous runs or a clock rollback. CSV columns a
 per-segment sequence numbering are unchanged. Evidence: `test_csv_recording.py`
 covers retained bytes, simultaneous creators, and real loopback gateway START /
 STOP under a fixed filename timestamp with an existing prior-process segment.
+
+## Known producer lifetime limitation
+
+Confirmed by an isolated process reproduction (2026-11-11): retaining Gateway
+while restarting a same-model game leaves the mappers' process-relative tick
+history and scheduler deadlines from the old game. New lower ticks are rejected
+although receive activity reports connected. CTN/CTNC currently carry no producer
+session identity; do not weaken tick ordering or treat silence alone as a reset.
+See [continuous review evidence](../research/project-review-progress.md) for the
+reproduction and open compatible session-boundary work. This remains unresolved.
