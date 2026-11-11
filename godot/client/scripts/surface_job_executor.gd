@@ -54,7 +54,7 @@ var _local_targets: Dictionary = {}
 var _dump_target := 0.0
 var safety_height := Callable()
 var _corridor_points := PackedVector2Array()
-var _corridor_heights := PackedFloat32Array()
+var _corridor_heights: Dictionary = {}
 var _corridor_timer := 0.0
 var _footprint := 2.5
 var transfers := 0
@@ -72,6 +72,9 @@ const TASK_TAIL_SCALE := 1.5
 ## Arrival gates require rest, not a fixed dwell after entering the window.
 const REACHED_SPEED_M_S := 0.02
 const REACHED_DWELL_S := 0.05
+## Capture, not drive authority: covers the largest precise arrival window
+## (6 cm wheel reverse; tracked 5 cm) on each world axis before soil can change.
+const CORRIDOR_CAPTURE_MARGIN := 0.06
 
 static func capacity_distance(payload: Dictionary, width: float, depth: float) -> float:
 	var capacity := float(payload.get("visual_bucket_capacity_m3", payload.get("bucket_capacity_m3", 0.0)))
@@ -637,28 +640,82 @@ func _begin_vertex(_ctx: EquipmentKinematicsContext) -> void:
 
 
 func _capture_corridor(origin: Vector3) -> bool:
+	_corridor_points.clear()
+	_corridor_heights.clear()
 	if not safety_height.is_valid():
 		reason = "安全通道测量不可用"
 		return false
-	var end := origin
+	# Sector parking can advance first and then retreat past the initial pose.
+	# Capture every planned leg, not only the farthest endpoint on one side.
+	var positions := {origin: true}
 	for station in stations:
-		if origin.distance_to(station.position) > origin.distance_to(end):
-			end = station.position
-	_corridor_points = Planner.corridor_samples(origin, end, _footprint)
+		positions[station.position] = true
+	var samples := {}
+	var previous := origin
+	for position in positions:
+		for point in _corridor_baseline_samples(previous, position):
+			samples[point] = true
+		previous = position
 	var low := INF
 	var high := -INF
-	for point in _corridor_points:
+	for point in samples:
 		var height: float = safety_height.call(point)
 		if not is_finite(height):
 			reason = "安全通道存在缺测"
 			return false
-		_corridor_heights.append(height)
+		_corridor_points.append(point)
+		_corridor_heights[point] = height
 		low = minf(low, height)
 		high = maxf(high, height)
 	if high - low > 0.25:
 		reason = "安全通道不平整，请重新选择停车位置"
 		return false
 	return true
+
+
+func _corridor_baseline_samples(from: Vector3, to: Vector3) -> PackedVector2Array:
+	# A real chassis may track or settle beside the ideal line. Capture a bounded
+	# centre band now; never invent a baseline from changed ground during travel.
+	# Its 12 cm width is smaller than one grid cell, so at each line fraction
+	# the four extreme corners cover every possible snapped centre in the band.
+	var centers := {}
+	for x in [-CORRIDOR_CAPTURE_MARGIN, CORRIDOR_CAPTURE_MARGIN]:
+		for z in [-CORRIDOR_CAPTURE_MARGIN, CORRIDOR_CAPTURE_MARGIN]:
+			var shift := Vector3(x, 0.0, z)
+			for center in _corridor_line_centers(from + shift, to + shift):
+				centers[center] = true
+	var points := PackedVector2Array()
+	for center in centers:
+		var position := Vector3(center.x, 0.0, center.y)
+		points.append_array(Planner.corridor_samples(position, position, _footprint))
+	return points
+
+
+func _corridor_line_centers(from: Vector3, to: Vector3) -> PackedVector2Array:
+	# Runtime sampling snaps each support disk to the 0.25 m world grid. Include
+	# every snapped centre crossed by the planned line, so changing the sampling
+	# phase while moving cannot invent an uncaptured edge cell on a diagonal.
+	var start := Vector2(from.x, from.z)
+	var finish := Vector2(to.x, to.z)
+	var delta := finish - start
+	var crossings: Array[float] = [0.0, 1.0]
+	for axis in 2:
+		if is_zero_approx(delta[axis]):
+			continue
+		var low := mini(floori(start[axis] / 0.25), floori(finish[axis] / 0.25))
+		var high := maxi(ceili(start[axis] / 0.25), ceili(finish[axis] / 0.25))
+		for cell in range(low, high + 1):
+			var fraction := ((float(cell) + 0.5) * 0.25 - start[axis]) / delta[axis]
+			if fraction > 0.0 and fraction < 1.0:
+				crossings.append(fraction)
+	crossings.sort()
+	var centers := {}
+	for index in crossings.size():
+		centers[start.lerp(finish, crossings[index]).snapped(Vector2(0.25, 0.25))] = true
+		if index > 0:
+			var midpoint := (crossings[index - 1] + crossings[index]) * 0.5
+			centers[start.lerp(finish, midpoint).snapped(Vector2(0.25, 0.25))] = true
+	return PackedVector2Array(centers.keys())
 
 
 func _corridor_safe() -> bool:
@@ -672,8 +729,11 @@ func _corridor_safe() -> bool:
 	# A vacated station may subsequently be cut. Only the CURRENT support
 	# and next travel corridor must remain intact, not the whole past route.
 	for point in Planner.corridor_samples(_previous_position, to, _footprint):
+		if not _corridor_heights.has(point):
+			return false
 		var height: float = safety_height.call(point)
-		if not is_finite(height) or absf(height - _corridor_heights[0]) > 0.15:
+		var baseline: float = _corridor_heights[point]
+		if not is_finite(height) or not is_finite(baseline) or absf(height - baseline) > 0.15:
 			return false
 	return true
 

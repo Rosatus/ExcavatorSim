@@ -18,6 +18,7 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `fff1c44` | Full-release Gateway builds stay in staging until installation | 3 temporary-tree PowerShell orchestration tests: export failure, rollback, success |
 | `6f7ee10` | Trailing handshake whitespace no longer hides idle PC001 disconnects | 21 sink tests passed, including idle EOF/reconnection and exact replacement-peer frame bytes |
 | `1115ccf` | Registered producer turnover resets Gateway state without admitting old traffic | 19 protocol and 4 process tests; focused Godot/legacy tests; real managed/direct interop and early-exit probe |
+| `e2e3dd1` | Wheeled reverse cannot complete after braking outside its 6 cm arrival window | Six deterministic production-driver cases, including valid reverse and unchanged forward/tracked behavior |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -94,9 +95,16 @@ six cases including valid reverse, large overshoot, ordinary forward-wheel and
 tracked acceptance/rejection. Exit 0, stderr empty; no subjective driving claim.
 
 The same review reproduced an incorrect shared height baseline in transfer
-corridor checks. That fix is tracked in a separate batch. Review evidence and
-focused reports are under `automatic-work-review/` and `reverse-fix/` in the
-evidence directory.
+corridor checks: unchanged cross slope was rejected, while a 20 cm high-side drop
+was accepted. Baselines now belong to each quarter-metre world coordinate and
+cover all advance/retreat legs. A second independent review caught a 2 cm lateral
+drift crossing a grid boundary and requesting missing initial edge cells. Capture
+now covers a bounded +/-6 cm centre band per axis (current maximum precise arrival
+window), with no runtime baseline creation or relaxed support check. The new
+baseline regression and existing surface-job contract pass on the final candidate,
+including displaced/diagonal support, endpoint error, local damage and missing data.
+Review evidence and focused reports are under `automatic-work-review/`,
+`reverse-fix/`, `corridor-final-review/` and `corridor-tolerance-fix/`.
 
 ## Evidence location
 
