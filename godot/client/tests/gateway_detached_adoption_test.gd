@@ -79,6 +79,10 @@ func _run() -> void:
 		print("note: ack-port squatter unavailable; fallback path skipped")
 
 	_sender = PacketPeerUDP.new()
+	if _sender.bind(TEST_GATEWAY_PORT, "127.0.0.1") != OK:
+		_fail("test Gateway source endpoint unavailable")
+		_finish()
+		return
 	_sender.set_dest_address("127.0.0.1", int(bridge.get("_ack_port_bound")))
 
 	if bridge.get_status() != 0:

@@ -40,7 +40,7 @@ outside these commits.
   was established. Geometry, automatic work, rendering/performance and the rest
   of the repository remain eligible for continued review.
 
-## Open verified issue: surviving Gateway after game restart
+## Producer restart isolation (implemented, 2026-11-11)
 
 Process-level reproduction: same-model telemetry at tick 100000, then silence
 beyond 2.5 seconds, then a new game's ticks 100/200. Both QML mappers retain old
@@ -49,19 +49,41 @@ receive activity nevertheless makes `godot_connected` true. Evidence in
 `output/review-20261111/can-stream-repro/result.json` and the adjacent stderr log;
 the reproduction used CSV output, no hardware.
 
-CTN v1-v3 and CTNC v1 have no producer identity. A simple timeout or decreasing-tick
+Historical cause: CTN v1-v3 and CTNC v1 have no producer identity. A simple timeout or decreasing-tick
 reset cannot distinguish restart, pause and delayed packets. ICT reply caching
 also reuses request sequences across game processes. A complete fix must define
 an explicit compatible producer boundary, preserve strict within-session ordering,
 and retire both mapper histories, scheduler, old output queues, ICT cache and
-elevation datum together. A proposed registration/epoch design and nine scenarios
-are in `output/review-20261111/telemetry-restart-design.md`; that design is a
-proposal, not an accepted wire contract. Restarting Gateway with the game is the
-current complete reset, subject to existing Launcher ownership rules.
+elevation datum together. The original proposal in
+`output/review-20261111/telemetry-restart-design.md` is superseded by the implemented
+[producer session protocol](../../docs/can-producer-session.md), which preserves
+legacy inner packet layouts and adds capability negotiation and endpoint-bound
+tokens. Legacy transport retains the old limitation and requires a joint restart.
 
-Next review should resolve this cross-layer lifecycle boundary without silently
-reinterpreting existing wire versions, then continue the remaining project scopes.
-Freshness diagnostics must distinguish received packets from accepted projection.
+The implemented reset retires recording/output queues, both mapper histories,
+frame scheduler, ICT cache and elevation datum before READY. Scoped freshness
+means successful projection/encoding; legacy receive-activity semantics remain.
+Raw mutations stay disabled after first registration, even after release. Pause
+keeps ownership; a replaced producer's delayed traffic cannot affect its successor.
+
+Agent automated evidence: 19 protocol tests; real loopback process tests for low
+tick restart, velocity/datum/recording isolation, PC001 reconnect, pause/release
+and Gateway restart; focused Godot bridge test plus four legacy compatibility
+tests. Actual Godot/Python process interop additionally passed managed and direct
+exit, pause beyond lease, real Gateway restart and resumed projection. See
+`producer-interop-handoff.md` under the evidence directory. Compatibility checks
+passed 44 tests/130 subtests with one optional external-reader skip; the one legacy
+freshness regression discovered in that run was fixed and its targeted check passed.
+
+Independent review found and reproduced two additional boundaries before commit:
+a failed recording-completion notification retained a closed writer, and exiting
+before negotiation leaked the exact owned child. Both are fixed. A one-shot UDP
+failure process regression and the expanded bridge test pass; a real early-exit
+probe now confirms the captured child PID is gone. Existing subjective/hardware
+acceptance remains pending; no release binary was built by this pass.
+
+Continued review has independently reproduced corridor-baseline and wheeled reverse
+arrival defects in automatic work; their fixes are tracked in separate batches.
 
 ## Evidence location
 

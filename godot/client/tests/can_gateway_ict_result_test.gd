@@ -18,6 +18,8 @@ func _run() -> void:
 		_finish()
 		return
 
+	# This test isolates legacy CTNR handling; scoped transport has its own suite.
+	bridge._producer_session.observe_capability(false)
 	bridge.set_ict_pending_for_test(7)
 	bridge.handle_ict_result_for_test(_result_packet(8, 0, "late"))
 	_check(not bridge.is_ict_active() and bridge.is_ict_connecting(),

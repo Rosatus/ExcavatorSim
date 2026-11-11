@@ -5,7 +5,11 @@ SocketCAN 或 CSV 输出。
 
 ## Model-aware telemetry
 
-The product sends CTN1 telemetry version 2 (unchanged 176-byte size): the
+The product uses [producer session v1](../../docs/can-producer-session.md) when
+Gateway advertises support, wrapping the unchanged packets with a registered
+process identity. This isolates restarts and old queued traffic. Legacy Gateways
+remain supported with an explicit diagnostic and require a joint game/Gateway
+restart. The telemetry payload remains CTN1 version 2 (unchanged 176-byte size): the
 header's former reserved uint16 identifies SY135=1 or SY80U=2. Control and
 heartbeat packets remain version 1. Legacy telemetry v1 uses `--model`.
 Unsupported product models do not publish mislabeled CAN telemetry.

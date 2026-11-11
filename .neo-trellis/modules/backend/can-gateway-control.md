@@ -1,5 +1,22 @@
 # CAN Gateway Control And ICT Lifecycle
 
+## Producer session extension (2026-11-11)
+
+The [producer session v1 protocol](../../../docs/can-producer-session.md) wraps
+the unchanged inner CTN/CTNC/CTNK/CTNR/CTND formats. Heartbeat flag 0x08 is additive.
+Negotiated traffic uses endpoint-bound tokens, sequence/tick ordering, scoped
+replies and a complete reset before a replacement is acknowledged. Managed games
+release but never shut down the Launcher-owned Gateway. Legacy packets remain
+supported only until this Gateway first admits a scoped producer.
+
+This supersedes the older unconditional fire-and-forget startup shutdown described
+below: startup can stop only a previously negotiated transport. Unknown port owners
+are not shut down. Scoped exit uses the original UDP peer; throwaway shutdown is
+legacy-only. Raw heartbeat discovery is not readiness or scoped liveness. Scoped
+Godot freshness requires accepted projection/encoding; the older receive-activity
+description below still applies to legacy transport. See the linked protocol and
+producer process/bridge regressions for the exact current lifecycle.
+
 ## Scenario: Endpoint-aware ICT supervision, physical can0, and timed CAN bursts
 
 ### 1. Scope / Trigger

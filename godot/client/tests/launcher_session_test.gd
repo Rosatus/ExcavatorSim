@@ -27,6 +27,7 @@ func _run() -> void:
 	_check(int(bridge._send_control(3)) == -1, "external shutdown suppressed")
 	_check(int(bridge.get_control_sequence_for_test()) == before, "no destructive control sent")
 	bridge.set("_last_heartbeat_ms", Time.get_ticks_msec())
+	bridge._producer_session.observe_capability(false)
 	_check(bridge.is_gateway_online(), "external heartbeat online without adopted PID")
 	bridge.set("_ict_active", true)
 	bridge.external_gateway_reconnected()

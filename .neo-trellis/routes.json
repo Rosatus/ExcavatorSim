@@ -42,7 +42,8 @@
     },
     {
       "paths": [
-        "tools/can_gateway/"
+        "tools/can_gateway/",
+        "docs/can-producer-session.md"
       ],
       "knowledge": [
         ".neo-trellis/modules/can-gateway.md"

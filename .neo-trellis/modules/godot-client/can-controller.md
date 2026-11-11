@@ -36,6 +36,22 @@ checks suppression until the selected model exists, then resumed sampling.
 
 ## Contracts / traps
 
+Producer transport (2026-11-11): `producer_session_client.gd` owns one random
+identity per bridge autoload/process. `CanTelemetryBridge` negotiates the
+[CTS1 envelope](../../../docs/can-producer-session.md) before telemetry/control,
+services keepalive/replies before pause/model-readiness gates, and clears pending
+ICT when a new token is installed. Gateway replies must match both source endpoint
+and current token. Raw capability heartbeats only discover support; they cannot
+keep an established session alive or downgrade it. Old Gateways select explicit
+legacy mode with a restart-isolation warning. Managed exit releases the producer;
+direct owned exit sends scoped shutdown on the original UDP peer. The previous
+throwaway shutdown remains only for legacy mode, since a new source port cannot
+act for a scoped producer. Before negotiation, direct exit retires only the exact
+child PID tree started by this bridge; managed/detached unknown owners are untouched.
+The focused bridge test covers these paths, and real Godot/Python interop covers
+process exit in both modes, pause and Gateway restart. This headless evidence does
+not imply packaged Windows teardown acceptance.
+
 Do not inject CAN into global Input actions: CAN release must not release a key physically held by another source. Movement consumers must read through the router; menu actions may use the separately gated UI-only CAN path confirmed 2026-11-06. A `connected` snapshot alone is not proof of every signal's validity. Invalid emergency-stop false is only decoder neutral placeholder, never a safety assertion; this PRD does not implement emergency-stop/engine/remote-mode interlocks.
 
 Controller neutral means input zero, not zero machine velocity. Native physics/inertia remain authoritative. Aux selector level is a continuous routing choice, not a reliable event stream. This snapshot protocol cannot promise delivery of every short button press.

@@ -110,12 +110,30 @@ per-segment sequence numbering are unchanged. Evidence: `test_csv_recording.py`
 covers retained bytes, simultaneous creators, and real loopback gateway START /
 STOP under a fixed filename timestamp with an existing prior-process segment.
 
-## Known producer lifetime limitation
+## Producer lifetime isolation
 
-Confirmed by an isolated process reproduction (2026-11-11): retaining Gateway
+Historical limitation, superseded for negotiated producer sessions (2026-11-11): retaining Gateway
 while restarting a same-model game leaves the mappers' process-relative tick
 history and scheduler deadlines from the old game. New lower ticks are rejected
-although receive activity reports connected. CTN/CTNC currently carry no producer
-session identity; do not weaken tick ordering or treat silence alone as a reset.
-See [continuous review evidence](../research/project-review-progress.md) for the
-reproduction and open compatible session-boundary work. This remains unresolved.
+although receive activity reports connected. Raw CTN/CTNC still have this limitation;
+legacy clients must restart Gateway with the game. Never infer producer identity
+from decreasing ticks or silence alone.
+
+Observed implementation: [producer session v1](../../docs/can-producer-session.md)
+adds a negotiated CTS1 envelope around unchanged legacy payloads. The Gateway
+advertises capability with heartbeat flag 0x08; a challenge/confirmation binds one
+random token to one UDP endpoint. After registration, raw mutations remain disabled
+even after release. The 2.5-second lease permits replacement; expiry alone does
+not revoke an owner that resumes before replacement. Pause/loading keepalives retain
+ownership, and replaced tokens never affect the new owner.
+
+Before READY, turnover retires output queues and the entire TCP peer/send thread,
+timed/custom schedules, ICT result cache, recording segment, both mapper histories,
+frame deadlines and elevation datum/instance. Scoped replies go to the registered
+source peer. A failed old-owner completion notification is logged but cannot
+retain a closed CSV writer or interrupt reset; a process fault-injection regression
+covers this boundary. Scoped telemetry ordering is checked before model changes; accepted
+freshness requires successful projection/encoding even without an output sink.
+Legacy freshness retains its receive-activity meaning. See the protocol document
+and focused protocol/process/Godot tests for byte and lifecycle evidence; no
+physical CAN or exported-package acceptance is implied.

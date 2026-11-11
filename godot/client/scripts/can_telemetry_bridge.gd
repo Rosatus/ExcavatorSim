@@ -7,6 +7,7 @@ extends Node
 
 signal ict_link_status_changed(handshake_connected: bool, platform_linux: bool)
 
+const ProducerSession := preload("res://scripts/producer_session_client.gd")
 const DEFAULT_PORT := 29764
 const DEFAULT_ACK_PORT := 29765
 const DEFAULT_WEB_PORT := 29777
@@ -100,6 +101,8 @@ var _control_seq := 0
 var _last_segment_path := ""
 var _externally_managed := false
 var _external_gateway_enabled := true
+var _producer_session := ProducerSession.new()
+var _legacy_transport_warned := false
 
 
 func _ready() -> void:
@@ -154,11 +157,15 @@ func _physics_process(delta: float) -> void:
 		_last_bind_try_ms = Time.get_ticks_msec()
 		_ensure_ack_bound()
 	_poll_heartbeats()
+	_service_producer_session()
 	_service_gateway_lifecycle()
 	_expire_ict_handshake_if_stale()
 	_expire_ict_result_if_stale()
 	if get_tree().paused:
 		# Paused simulation must not publish repeated stale physical samples.
+		_accum = 0.0
+		return
+	if not _producer_session.ready():
 		_accum = 0.0
 		return
 	# Model readiness gates physical samples only. Heartbeats, ICT replies and
@@ -178,21 +185,31 @@ func _physics_process(delta: float) -> void:
 	var packet := _build_packet(Time.get_ticks_msec())
 	if packet.is_empty():
 		return
-	if _udp == null:
-		_udp = PacketPeerUDP.new()
-		_udp.set_dest_address(remote_host, remote_port)
-	_udp.put_packet(packet)
+	_send_payload(packet)
 
 
 func _exit_tree() -> void:
-	# Send SHUTDOWN via a throwaway peer: reusing _udp during teardown has
-	# crashed the engine (access violation after peer teardown began).
-	# Detached gateways have no pid to check but still own the control port.
-	if not _externally_managed and (_gateway_pid > 0 or _gateway_detached):
+	if _producer_session.mode == "scoped" and _udp != null:
+		# Scoped identity is bound to the original peer. Finish before closing it;
+		# a throwaway socket cannot release or stop this producer's session.
+		if not _externally_managed and (_gateway_pid > 0 or _gateway_detached):
+			_send_control(CMD_SHUTDOWN)
+		else:
+			_udp.put_packet(_producer_session.envelope(PackedByteArray(), ProducerSession.KIND_RELEASE))
+	elif _producer_session.mode == "legacy" and not _externally_managed \
+			and (_gateway_pid > 0 or _gateway_detached):
+		# Preserve the legacy throwaway shutdown path for old gateways.
 		var peer := PacketPeerUDP.new()
 		peer.set_dest_address(remote_host, remote_port)
 		peer.put_packet(_build_control_packet(CMD_SHUTDOWN, 0))
 		peer.close()
+	elif not _externally_managed and _gateway_pid > 0:
+		# No negotiated identity can authorize a wire shutdown yet. Retire only
+		# the exact child tree this bridge started, including an early exit while
+		# the Gateway is still booting or the registration handshake is pending.
+		_kill_gateway_tree(_gateway_pid)
+	if _udp != null:
+		_udp.close()
 	if _ack != null and _ack_bound:
 		_ack.close()
 
@@ -207,7 +224,7 @@ func _heartbeat_fresh(window_ms := HEARTBEAT_TIMEOUT_MS) -> bool:
 func get_status() -> int:
 	if (not _externally_managed and _gateway_pid <= 0 and not _gateway_detached) \
 			or _gateway_lifecycle != GatewayLifecycle.IDLE \
-			or not _heartbeat_fresh():
+			or not _heartbeat_fresh() or not _producer_session.ready():
 		return GatewayStatus.OFFLINE
 	if _heartbeat_recording:
 		return GatewayStatus.RECORDING
@@ -323,8 +340,7 @@ func trigger_timed_can() -> bool:
 	if not is_gateway_online():
 		_last_gateway_error = "CAN gateway is offline; timed frame was not started"
 		return false
-	_send_control(CMD_TIMED_CAN_START)
-	return true
+	return _send_control(CMD_TIMED_CAN_START) >= 0
 
 
 func respawn_gateway() -> bool:
@@ -476,10 +492,10 @@ func spawn_gateway() -> bool:
 	_set_ict_link_state(false, false)
 	# Bind before resolving argv so --ack-port carries the live port.
 	_ensure_ack_bound()
-	# Reclaim the control port from a leftover owner (e.g. an orphaned gateway
-	# child): SHUTDOWN is port-addressed and needs no heartbeat feedback, and a
-	# frozen child takes seconds to reach its bind — plenty of slack.
+	# Stop only the Gateway whose transport was already negotiated. An unknown
+	# port owner must not receive an unauthenticated shutdown during startup.
 	_send_control(CMD_SHUTDOWN)
+	_reset_producer_session()
 	var argv := _resolve_gateway_command()
 	if argv.is_empty():
 		_set_gateway_error("CanTelemetryBridge: no gateway executable/script found")
@@ -602,6 +618,8 @@ func _activate_ict() -> void:
 	if not _ict_requested or _ict_active or _ict_pending_seq >= 0:
 		return
 	_ict_pending_seq = _send_control(CMD_ICT_START)
+	if _ict_pending_seq < 0:
+		return
 	_ict_result_deadline_ms = Time.get_ticks_msec() + ICT_RESULT_TIMEOUT_MS
 	ict_link_status_changed.emit(_ict_handshake_connected, _gateway_is_linux)
 
@@ -762,52 +780,132 @@ func _resolve_output_dir() -> String:
 
 
 func _poll_heartbeats() -> void:
-	if _ack == null or not _ack_bound:
-		return
-	while _ack.get_available_packet_count() > 0:
-		var packet := _ack.get_packet()
-		if packet.size() == 16 and _read_u32(packet, 0) == HEARTBEAT_MAGIC \
-				and packet[4] == PROTOCOL_VERSION:
-			if _externally_managed and not _heartbeat_fresh():
-				_ict_active = false
-				_ict_pending_seq = -1
-				_ict_active_seq = -1
-			_heartbeat_recording = (packet[5] & HEARTBEAT_FLAG_RECORDING) != 0
-			_last_heartbeat_ms = Time.get_ticks_msec()
-			if _externally_managed:
-				_gateway_detached = false
-				if _ict_requested:
-					_activate_ict()
-			elif _gateway_pid <= 0:
-				# Heartbeats flowing without a tracked process: an orphaned
-				# gateway child (or external instance) owns the ports — adopt
-				# it; SHUTDOWN still reaches it over the control socket.
-				_gateway_detached = true
-			elif not OS.is_process_running(_gateway_pid):
-				# The launcher died but the port owner heartbeats — with
-				# frozen builds the real gateway is the launcher's child.
-				_gateway_pid = -1
-				_gateway_detached = true
-			if _gateway_lifecycle == GatewayLifecycle.STARTING:
-				_gateway_lifecycle = GatewayLifecycle.IDLE
-				_gateway_deadline_ms = -1
-				_last_gateway_error = ""
+	if _ack != null and _ack_bound:
+		for _index in range(128):
+			if _ack.get_available_packet_count() == 0:
+				break
+			var packet := _ack.get_packet()
+			if not _is_gateway_peer(_ack):
+				continue
+			if packet.size() == 16 and _read_u32(packet, 0) == HEARTBEAT_MAGIC \
+					and packet[4] == PROTOCOL_VERSION:
+				var was_legacy := _producer_session.mode == "legacy"
+				var was_capable := _producer_session.capability_seen
+				_producer_session.observe_capability((packet[5] & ProducerSession.CAPABILITY_FLAG) != 0)
+				if not was_capable and _producer_session.capability_seen:
+					_clear_producer_runtime()
+				if _producer_session.mode == "legacy":
+					if not was_legacy and not _legacy_transport_warned:
+						_legacy_transport_warned = true
+						push_warning("Gateway uses legacy transport; game restart requires Gateway restart")
+					_handle_gateway_reply(packet)
+			elif _producer_session.mode == "legacy":
+				_handle_gateway_reply(packet)
+	if _udp != null:
+		for _index in range(128):
+			if _udp.get_available_packet_count() == 0:
+				break
+			var packet := _udp.get_packet()
+			if not _is_gateway_peer(_udp):
+				continue
+			if _producer_session.receive_registration(packet, Time.get_ticks_msec()):
+				_clear_producer_runtime()
 				_activate_ict()
-			elif _gateway_lifecycle == GatewayLifecycle.FAILED:
-				# Self-heal: the port owner is reachable again.
-				_gateway_lifecycle = GatewayLifecycle.IDLE
-				_gateway_deadline_ms = -1
-				_last_gateway_error = ""
-			_set_ict_link_state(
-				(packet[5] & HEARTBEAT_FLAG_ICT_HANDSHAKE) != 0,
-				(packet[5] & HEARTBEAT_FLAG_PLATFORM_LINUX) != 0,
-			)
-		elif packet.size() > 8 and _read_u32(packet, 0) == SESSION_DONE_MAGIC:
-			var path_bytes := packet.slice(8)
-			_last_segment_path = path_bytes.get_string_from_utf8()
-		elif packet.size() >= 14 and _read_u32(packet, 0) == ICT_RESULT_MAGIC:
-			_handle_ict_result(packet)
+				continue
+			var payload: PackedByteArray = _producer_session.unwrap(packet)
+			if not payload.is_empty():
+				_handle_gateway_reply(payload)
 
+
+func _is_gateway_peer(peer: PacketPeerUDP) -> bool:
+	var expected_host := "127.0.0.1" if remote_host == "localhost" else remote_host
+	return peer.get_packet_ip() == expected_host and peer.get_packet_port() == remote_port
+
+
+func _handle_gateway_reply(packet: PackedByteArray) -> void:
+	if packet.size() == 16 and _read_u32(packet, 0) == HEARTBEAT_MAGIC \
+			and packet[4] == PROTOCOL_VERSION:
+		if _externally_managed and _producer_session.mode == "legacy" and not _heartbeat_fresh():
+			_ict_active = false
+			_ict_pending_seq = -1
+			_ict_active_seq = -1
+		_heartbeat_recording = (packet[5] & HEARTBEAT_FLAG_RECORDING) != 0
+		_last_heartbeat_ms = Time.get_ticks_msec()
+		_producer_session.note_heartbeat(_last_heartbeat_ms)
+		if _externally_managed:
+			_gateway_detached = false
+			if _ict_requested:
+				_activate_ict()
+		elif _gateway_pid <= 0:
+			_gateway_detached = true
+		elif not OS.is_process_running(_gateway_pid):
+			_gateway_pid = -1
+			_gateway_detached = true
+		if _gateway_lifecycle == GatewayLifecycle.STARTING:
+			_gateway_lifecycle = GatewayLifecycle.IDLE
+			_gateway_deadline_ms = -1
+			_last_gateway_error = ""
+			_activate_ict()
+		elif _gateway_lifecycle == GatewayLifecycle.FAILED:
+			_gateway_lifecycle = GatewayLifecycle.IDLE
+			_gateway_deadline_ms = -1
+			_last_gateway_error = ""
+		_set_ict_link_state(
+			(packet[5] & HEARTBEAT_FLAG_ICT_HANDSHAKE) != 0,
+			(packet[5] & HEARTBEAT_FLAG_PLATFORM_LINUX) != 0,
+		)
+	elif packet.size() > 8 and _read_u32(packet, 0) == SESSION_DONE_MAGIC \
+			and packet[4] == PROTOCOL_VERSION:
+		var path_bytes := packet.slice(8)
+		var path := path_bytes.get_string_from_utf8()
+		if path.to_utf8_buffer() == path_bytes:
+			_last_segment_path = path
+	elif packet.size() >= 14 and _read_u32(packet, 0) == ICT_RESULT_MAGIC:
+		_handle_ict_result(packet)
+
+
+func _service_producer_session() -> void:
+	var was_scoped := _producer_session.mode == "scoped"
+	if _producer_session.mode == "legacy" and _last_heartbeat_ms >= 0 and not _heartbeat_fresh():
+		_reset_producer_session()
+	var packet: PackedByteArray = _producer_session.next_packet(Time.get_ticks_msec())
+	if was_scoped and _producer_session.mode != "scoped":
+		_clear_producer_runtime()
+	if not packet.is_empty():
+		_ensure_udp()
+		_udp.put_packet(packet)
+
+
+func _clear_producer_runtime() -> void:
+	# Never replay old epoch commands or accept its cached ICT acknowledgment.
+	_ict_requested = _ict_requested or _ict_active or _ict_pending_seq >= 0
+	_ict_active = false
+	_ict_active_seq = -1
+	_ict_pending_seq = -1
+	_ict_result_deadline_ms = -1
+	_last_heartbeat_ms = -1
+	_heartbeat_recording = false
+	_accum = 0.0
+	_set_ict_link_state(false, false)
+
+
+func _reset_producer_session() -> void:
+	_producer_session.restart()
+	_clear_producer_runtime()
+
+
+func _ensure_udp() -> void:
+	if _udp == null:
+		_udp = PacketPeerUDP.new()
+	_udp.set_dest_address(remote_host, remote_port)
+
+
+func _send_payload(payload: PackedByteArray) -> bool:
+	if not _producer_session.ready():
+		return false
+	_ensure_udp()
+	var packet := _producer_session.envelope(payload) if _producer_session.mode == "scoped" else payload
+	return _udp.put_packet(packet) == OK
 
 func _drain_ack_packets() -> void:
 	if _ack == null or not _ack_bound:
@@ -827,11 +925,9 @@ func set_last_segment_path(path: String) -> void:
 func _send_control(cmd: int) -> int:
 	if _externally_managed and (not _external_gateway_enabled or cmd == CMD_SHUTDOWN):
 		return -1
-	if _udp == null:
-		_udp = PacketPeerUDP.new()
-	_udp.set_dest_address(remote_host, remote_port)
+	if not _send_payload(_build_control_packet(cmd, _control_seq + 1)):
+		return -1
 	_control_seq += 1
-	_udp.put_packet(_build_control_packet(cmd, _control_seq))
 	return _control_seq
 
 
@@ -960,10 +1056,7 @@ func external_gateway_reconnected() -> void:
 	if not _externally_managed or not _external_gateway_enabled:
 		return
 	_ict_requested = true
-	_ict_active = false
-	_ict_pending_seq = -1
-	_ict_active_seq = -1
-	_last_heartbeat_ms = -1
+	_reset_producer_session()
 
 
 func _request_external_restart() -> bool:

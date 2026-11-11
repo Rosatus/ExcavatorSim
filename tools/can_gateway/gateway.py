@@ -22,9 +22,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from calibration import CalibrationError
-from elevation_guidance import tooth_elevation_m
-from gateway_runtime import ElevationGuidanceState
-
 from can0_setup import CAN_INTERFACE, Can0SetupError, prepare_can0, restart_can0
 from can_channel import CanChannel
 from can_console import CanConsoleRuntime, canonical_can_key
@@ -75,10 +72,12 @@ from dbc_engine import (
     load_protocol_codec,
     model_dbc_subdir,
 )
+from elevation_guidance import tooth_elevation_m
 from encoders.ruifen_imu import RUFINEN_IDS
 from encoders.travel_pilot import encode_travel_frame
 from gateway_runtime import (
     RUNTIME_MODES,
+    ElevationGuidanceState,
     GatewayCommand,
     GatewayConfigStore,
     GatewayRuntimeCore,
@@ -86,6 +85,14 @@ from gateway_runtime import (
 )
 from gateway_web import DEFAULT_WEB_PORT, GatewayWebServer
 from pc001_sink import TcpPc001Sink
+from producer_session import (
+    CAPABILITY_FLAG,
+    KIND_DATA,
+    KIND_RELEASE,
+    ProducerSessions,
+    encode_registration,
+    parse_registration,
+)
 from qml_compat import QmlCanMapper, QmlMappingError, QmlRtkState
 from qml_profile import QmlProfileError, load_qml_profile, resource_root
 from rootpilot import COG_ID, GNSS_ID, IMU_IDS, encode_gnss, encode_imu, gnss_fragments
@@ -442,6 +449,9 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
     with contextlib.suppress(AttributeError, OSError):
         sock.ioctl(socket.SIO_UDP_CONNRESET, False)
     ack_addr = (args.host if args.host != "0.0.0.0" else "127.0.0.1", args.ack_port)
+    producers = ProducerSessions()
+    last_producer_tick: int | None = None
+    last_producer_control_sequence = -1
 
     writer: CanapeCsvWriter | None = None
     recording = False
@@ -642,8 +652,75 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
         nonlocal last_ict_result
         bounded_detail = detail.encode("utf-8")[:160].decode("utf-8", errors="ignore")
         packet = build_ict_result(request_seq, result_code, bounded_detail)
-        sock.sendto(packet, ack_addr)
+        send_producer_reply(packet)
         last_ict_result = (request_seq, packet)
+
+    def send_producer_reply(packet: bytes) -> None:
+        if producers.token is not None and producers.address is not None:
+            sock.sendto(producers.wrap(packet), producers.address)
+        elif producers.legacy_allowed:
+            sock.sendto(packet, ack_addr)
+
+    def reset_producer_state() -> None:
+        """Retire every old producer-dependent state before admitting a new epoch."""
+        nonlocal qml_mapper, elevation_mapper, elevation_state, scheduler
+        nonlocal active_ict_seq, last_ict_result, socketcan_guard_until_s, ict_sink
+        nonlocal writer, recording, last_godot_telemetry_s
+        nonlocal last_producer_tick, last_producer_control_sequence
+        # Resolve the selected profile before disturbing its current writer.
+        next_mapper = QmlCanMapper(qml_mapper.profile) if qml_mapper else None
+        next_elevation_mapper = QmlCanMapper(next_mapper.profile) if next_mapper else None
+        stop_timed("producer_change")
+        operator_dbc.stop()
+        if args.mode == "godot-managed":
+            can_console.reset_managed_overrides()
+        else:
+            can_console.stop()
+        if ict_sink is not None:
+            if isinstance(ict_sink, SocketCanSink):
+                ict_sink.purge(reason="producer_change")
+                preserve_socketcan_totals(ict_sink)
+            # Closing retires the TCP send thread's in-flight batch as well as
+            # its queue. A new peer must perform the ordinary PC001 handshake.
+            ict_sink.close()
+            ict_sink = None
+        active_ict_seq = None
+        last_ict_result = None
+        socketcan_guard_until_s = 0.0
+        retired_writer, writer = writer, None
+        recording = False
+        if retired_writer is not None:
+            retired_writer.close()
+            # A failed best-effort notice must not retain a closed writer or
+            # interrupt the reset for the next producer.
+            try:
+                send_producer_reply(build_session_done(str(retired_writer.path)))
+            except OSError as exc:
+                core.emit_event("recording_reply_failed", "producer_change", detail=str(exc))
+                print(f"recording completion reply failed: {exc}", file=sys.stderr)
+            core.emit_event("recording_stopped", "producer_change", path=str(retired_writer.path))
+        qml_mapper = next_mapper
+        elevation_mapper = next_elevation_mapper
+        elevation_state = ElevationGuidanceState(current_model)
+        scheduler = FrameScheduler(rates)
+        last_godot_telemetry_s = None
+        last_producer_tick = None
+        last_producer_control_sequence = -1
+        publish_operator_dbc()
+        publish_can_console()
+        core.publish(
+            recording=False, ict_active=False, godot_connected=False,
+            pc001_handshake=False, timed_can_active=False,
+            elevation_guidance=elevation_state.snapshot(time.monotonic()),
+        )
+        if args.sink == "tcp":
+            ict_sink = TcpPc001Sink(args.tcp_host, args.tcp_port)
+            attach_tcp_observer(ict_sink)
+        core.publish(
+            transport_state="ready" if ict_sink is not None else "stopped",
+            transport_detail=ict_sink.peer_name() if ict_sink is not None else "",
+        )
+        core.emit_event("producer_state_reset", "godot")
 
     def purge_socketcan_timed(generation: int | None, reason: str) -> None:
         if generation is not None and isinstance(ict_sink, SocketCanSink):
@@ -1067,15 +1144,20 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 ict_handshake = (
                     isinstance(ict_sink, TcpPc001Sink) and ict_sink.is_handshake_connected()
                 )
-                sock.sendto(
+                heartbeat = bytearray(
                     build_heartbeat(
                         int(now_s * 1000) & 0xFFFFFFFFFFFFFFFF,
                         recording,
                         platform_linux,
                         ict_handshake,
-                    ),
-                    ack_addr,
+                    )
                 )
+                heartbeat[5] |= CAPABILITY_FLAG
+                # Legacy discovery is additive; only the scoped copy can prove
+                # liveness to an already registered game.
+                sock.sendto(heartbeat, ack_addr)
+                if producers.token is not None:
+                    send_producer_reply(bytes(heartbeat))
                 last_heartbeat_s = now_s
             timeout_s = min(
                 timed_can.timeout_s(time.monotonic()),
@@ -1095,13 +1177,59 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
             if sock not in readable:
                 continue
             try:
-                data, _addr = sock.recvfrom(4096)
+                data, sender_addr = sock.recvfrom(4096)
             except (BlockingIOError, TimeoutError, ConnectionResetError):
+                continue
+
+            registration = parse_registration(data)
+            if registration is not None:
+                try:
+                    reply = producers.register(
+                        registration, sender_addr, time.monotonic(), reset_producer_state
+                    )
+                except (RuntimeError, OSError, QmlProfileError) as exc:
+                    # A partial teardown is not an admitted producer. Retire
+                    # the old token rather than leave it pointing at reset state.
+                    producers.retire()
+                    producers.legacy_allowed = False
+                    core.publish(transport_state="error", transport_detail=str(exc))
+                    core.emit_event("producer_registration_failed", "godot", detail=str(exc))
+                    print(f"producer registration failed: {exc}", file=sys.stderr)
+                    continue
+                if reply is not None:
+                    sock.sendto(encode_registration(reply), sender_addr)
+                continue
+            scoped = data.startswith(b"CTS1")
+            if scoped:
+                received = producers.receive(data, sender_addr, time.monotonic())
+                if received is None:
+                    continue
+                kind, data = received
+                if kind == KIND_RELEASE:
+                    try:
+                        reset_producer_state()
+                    except (RuntimeError, OSError, QmlProfileError) as exc:
+                        core.publish(transport_state="error", transport_detail=str(exc))
+                        core.emit_event("producer_release_failed", "godot", detail=str(exc))
+                    finally:
+                        producers.retire()
+                    continue
+                if kind != KIND_DATA:
+                    continue
+            elif not producers.legacy_allowed:
                 continue
 
             control = parse_control_packet(data)
             if control is not None:
                 cmd, request_seq = control
+                if scoped:
+                    if request_seq <= last_producer_control_sequence:
+                        if (request_seq == last_producer_control_sequence
+                                and cmd == CMD_ICT_START and last_ict_result is not None
+                                and last_ict_result[0] == request_seq):
+                            send_producer_reply(last_ict_result[1])
+                        continue
+                    last_producer_control_sequence = request_seq
                 if cmd == CMD_RECORD_START:
                     if writer is None:
                         stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -1115,7 +1243,7 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                     recording = False
                     if writer is not None:
                         writer.close()
-                        sock.sendto(build_session_done(str(writer.path)), ack_addr)
+                        send_producer_reply(build_session_done(str(writer.path)))
                         print(f"segment saved: {writer.path}")
                         writer = None
                     print("recording stopped")
@@ -1123,7 +1251,7 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                     core.emit_event("recording_stopped", "godot")
                 elif cmd == CMD_ICT_START:
                     if last_ict_result is not None and last_ict_result[0] == request_seq:
-                        sock.sendto(last_ict_result[1], ack_addr)
+                        send_producer_reply(last_ict_result[1])
                         continue
                     result_code = ICT_OK
                     result_detail = ""
@@ -1212,6 +1340,10 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
             if sample is None:
                 print("bad packet (header/size/physical values), dropped", file=sys.stderr)
                 continue
+            # Ordering belongs to the producer epoch, including model changes.
+            # A delayed earlier-model packet must not switch catalogs first.
+            if scoped and last_producer_tick is not None and sample.tick_ms <= last_producer_tick:
+                continue
             requested_model = sample.model_id or args.model
             if requested_model != current_model:
                 try:
@@ -1256,7 +1388,11 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 publish_can_console()
                 core.emit_event("model_changed", "godot", model=current_model)
                 print(f"CAN model selected: {current_model}")
-            last_godot_telemetry_s = time.monotonic()
+            sample_received_s = time.monotonic()
+            if not scoped:
+                # Preserve legacy receive-activity semantics. Registered peers
+                # publish freshness only after projection/encoding succeeds.
+                last_godot_telemetry_s = sample_received_s
             if elevation_mapper is None:
                 elevation_state.invalidate("当前机型没有可用的高程标定配置")
             else:
@@ -1264,12 +1400,12 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                     projection = elevation_mapper.project(sample)
                     elevation_state.update(
                         tooth_elevation_m(projection, elevation_mapper.profile),
-                        last_godot_telemetry_s,
+                        sample_received_s,
                     )
                 except (CalibrationError, QmlMappingError, ValueError) as exc:
                     elevation_state.invalidate(str(exc))
             sinks = active_sinks()
-            if sinks:
+            if sinks or scoped:
                 try:
                     emit_frames(
                         sinks,
@@ -1292,6 +1428,10 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 except GatewayRuntimeError as exc:
                     print(f"CAN encoding rejected telemetry sample: {exc}", file=sys.stderr)
                     continue
+            if scoped:
+                last_godot_telemetry_s = sample_received_s
+                last_producer_tick = sample.tick_ms
+            if sinks:
                 csv_rows = writer.row_count if writer is not None else 0
                 if args.max_rows and csv_rows >= args.max_rows:
                     break

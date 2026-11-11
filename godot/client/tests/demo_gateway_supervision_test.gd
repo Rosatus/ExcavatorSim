@@ -43,6 +43,8 @@ func _run() -> void:
 	OS.set_environment("EXCAVATOR_LAUNCHER_MODE", "demo")
 	OS.set_environment("EXCAVATOR_DEMO_MODEL", "sy135neo")
 	var sender := PacketPeerUDP.new()
+	_check(sender.bind(0, "127.0.0.1") == OK, "test Gateway binds source endpoint")
+	bridge.remote_port = sender.get_local_port()
 	sender.set_dest_address("127.0.0.1", bridge._ack_port_bound)
 	var heartbeat := PackedByteArray()
 	heartbeat.resize(16)
@@ -79,6 +81,10 @@ func _run() -> void:
 	product.free()
 	paused = true
 	bridge._last_heartbeat_ms = Time.get_ticks_msec() - bridge.HEARTBEAT_TIMEOUT_MS - 1
+	# Keep transport registered while testing the distinct legacy ICT deadline.
+	bridge._producer_session.mode = "scoped"
+	bridge._producer_session.token = "11".repeat(16).hex_decode()
+	bridge._producer_session._last_reply_ms = Time.get_ticks_msec()
 	bridge._ict_pending_seq = 8
 	bridge._ict_result_deadline_ms = Time.get_ticks_msec() - 1
 	bridge._physics_process(0.1)
