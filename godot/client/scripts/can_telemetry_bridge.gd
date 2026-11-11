@@ -141,10 +141,6 @@ func _ensure_ack_bound() -> bool:
 
 
 func _physics_process(delta: float) -> void:
-	if _externally_managed and OS.get_environment("EXCAVATOR_LAUNCHER_MODE") == "demo":
-		var product := get_tree().root.find_child("ProductSession", true, false)
-		if product == null or product.get("active_model_id") != OS.get_environment("EXCAVATOR_DEMO_MODEL"):
-			return
 	if _externally_managed and not _external_gateway_enabled:
 		return
 	# Headless runs never auto-spawn; skipping the auto-bind keeps tests from
@@ -165,6 +161,13 @@ func _physics_process(delta: float) -> void:
 		# Paused simulation must not publish repeated stale physical samples.
 		_accum = 0.0
 		return
+	# Model readiness gates physical samples only. Heartbeats, ICT replies and
+	# deadlines must keep advancing during demo startup and map replacement.
+	if _externally_managed and OS.get_environment("EXCAVATOR_LAUNCHER_MODE") == "demo":
+		var product := get_tree().root.find_child("ProductSession", true, false)
+		if product == null or product.get("active_model_id") != OS.get_environment("EXCAVATOR_DEMO_MODEL"):
+			_accum = 0.0
+			return
 	_accum += delta
 	if _accum < 1.0 / EMIT_HZ:
 		return

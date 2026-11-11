@@ -26,6 +26,14 @@ Confirmed requirements: [active PRD](../../prds/active/2026-11-05-can-controller
 - `can_input_settings.gd` is composed into the Controls page by `game_menu_layout.gd`. Source mode, global CAN deadzone, axis reversal and default aux functions persist to `user://can_controller.cfg`. A root status label shows controller/mode/arming/connection; settings show raw axis, stale/invalid and diagnostic switch state.
 - Launcher integration reads `get_status_snapshot()` and may `reset_arming()` or `set_suspended(reason, enabled)`. Suspensions are named so unrelated owners cannot clear each other's gates.
 
+Observed demo supervision correction (2026-11-11): the selected demo model gates
+outgoing physical telemetry only. `CanTelemetryBridge` continues heartbeat/ICT
+reply processing and expiry while ProductSession is absent or mismatched during
+startup/map replacement, including while paused. An early return before these
+services leaves queued replies and expired ICT requests unprocessed. Focused
+evidence: `tests/demo_gateway_supervision_test.gd` uses loopback datagrams and
+checks suppression until the selected model exists, then resumed sampling.
+
 ## Contracts / traps
 
 Do not inject CAN into global Input actions: CAN release must not release a key physically held by another source. Movement consumers must read through the router; menu actions may use the separately gated UI-only CAN path confirmed 2026-11-06. A `connected` snapshot alone is not proof of every signal's validity. Invalid emergency-stop false is only decoder neutral placeholder, never a safety assertion; this PRD does not implement emergency-stop/engine/remote-mode interlocks.
