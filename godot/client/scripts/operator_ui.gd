@@ -77,6 +77,9 @@ var _close_tween: Tween
 var _quality_before_test := "balanced"
 var _render_scale_before_test := 1.0
 var _video_settings_error := ""
+var _video_preferences_loaded := false
+var _requested_window_mode := WINDOW_MODE_WINDOWED
+var _requested_fps_limit := 60
 var _ignore_quality_toggle := false
 var _menu_nav_joy_latch := 0
 
@@ -712,10 +715,21 @@ func _apply_ui_theme(variant: String) -> void:
 ## selection. Window mode maps to exclusive fullscreen / borderless fullscreen
 ## / windowed; fps limit writes Engine.max_fps (0 = uncapped).
 func _apply_saved_video_settings() -> void:
+	_load_video_preferences_once()
+	_apply_window_mode(_requested_window_mode)
+	_apply_fps_limit(_requested_fps_limit)
+
+
+func _load_video_preferences_once() -> void:
+	if _video_preferences_loaded:
+		return
 	var config := ConfigFile.new()
 	config.load(preferences_path)
-	_apply_window_mode(String(config.get_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_WINDOW_MODE, WINDOW_MODE_WINDOWED)))
-	_apply_fps_limit(int(config.get_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_FPS_LIMIT, 60)))
+	var mode: Variant = config.get_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_WINDOW_MODE, WINDOW_MODE_WINDOWED)
+	if mode is String and mode in [WINDOW_MODE_WINDOWED, WINDOW_MODE_BORDERLESS, WINDOW_MODE_FULLSCREEN]:
+		_requested_window_mode = mode
+	_requested_fps_limit = maxi(int(config.get_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_FPS_LIMIT, 60)), 0)
+	_video_preferences_loaded = true
 
 
 func _configure_video_selectors() -> void:
@@ -857,8 +871,11 @@ func _save_quality_settings() -> void:
 
 
 func _save_video_preferences(config: ConfigFile) -> void:
-	# A later window/FPS save must also retry any previously unsaved quality
-	# choice before clearing the shared save warning.
+	# Every video save retries the whole requested state before clearing the
+	# shared warning, including a refused/deferred mode or an earlier save failure.
+	_load_video_preferences_once()
+	config.set_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_WINDOW_MODE, _requested_window_mode)
+	config.set_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_FPS_LIMIT, _requested_fps_limit)
 	if _visual_quality != null:
 		config.set_value(CONFIG_SECTION_UI, "quality_profile", _visual_quality.profile)
 		config.set_value(CONFIG_SECTION_UI, "quality_before_test", _quality_before_test)
@@ -888,10 +905,11 @@ func _current_window_mode_id() -> String:
 
 
 func _on_window_mode_selected(index: int) -> void:
+	_load_video_preferences_once()
 	var selector := _menu.get("window_mode_selector") as OptionButton
 	var mode_id := String(selector.get_item_metadata(index))
 	_apply_window_mode(mode_id)
-	_save_video_config(mode_id, Engine.max_fps)
+	_save_video_config(mode_id, _requested_fps_limit)
 
 
 func _apply_window_mode(mode_id: String) -> void:
@@ -915,10 +933,11 @@ func _apply_window_mode(mode_id: String) -> void:
 
 
 func _on_fps_limit_selected(index: int) -> void:
+	_load_video_preferences_once()
 	var selector := _menu.get("fps_limit_selector") as OptionButton
 	var limit := int(selector.get_item_metadata(index))
 	_apply_fps_limit(limit)
-	_save_video_config(_current_window_mode_id(), limit)
+	_save_video_config(_requested_window_mode, limit)
 
 
 func _apply_fps_limit(limit: int) -> void:
@@ -928,10 +947,11 @@ func _apply_fps_limit(limit: int) -> void:
 ## Persist the requested state, not the observed one: a window manager may
 ## refuse or defer a mode change, but the user's choice is what reloads.
 func _save_video_config(window_mode_id: String, fps_limit: int) -> void:
+	_requested_window_mode = window_mode_id if window_mode_id in [WINDOW_MODE_WINDOWED, WINDOW_MODE_BORDERLESS, WINDOW_MODE_FULLSCREEN] else WINDOW_MODE_WINDOWED
+	_requested_fps_limit = maxi(fps_limit, 0)
+	_video_preferences_loaded = true
 	var config := ConfigFile.new()
 	config.load(preferences_path)
-	config.set_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_WINDOW_MODE, window_mode_id)
-	config.set_value(CONFIG_SECTION_VIDEO, CONFIG_VIDEO_FPS_LIMIT, fps_limit)
 	_save_video_preferences(config)
 
 

@@ -95,6 +95,17 @@ video, race, relaxed assist, simple digging and performance overlay choices.
 Save explicit menu changes, and save level-assist changes from the controller
 picker only when the value changes. Theme rebuild synchronizes the mute checkbox
 from runtime state. Quality changes must restore the selected FPS limit.
+
+Video persistence correction (2026-11-11): the UI loads the requested window/FPS
+pair once per scene and retains it in memory. FPS and quality changes save that
+pair, never reconstruct the requested mode from DisplayServer's observed state.
+Every video save retries the entire pending pair plus quality settings before
+clearing a save warning; a refused/deferred mode change or failed file write must
+not be replaced by an observed window mode or stale disk preference. The selector
+still reflects the actual display state. `video_settings_test.gd` covers requested
+fullscreen plus FPS changes/reload, pending pair recovery through a later quality
+save, unrelated config preservation and the shared failure indication.
+
 An explicit `ui.bucket_ground_mode` overrides the map's initial policy; absent
 that preference, training still defaults to passthrough and work maps to normal.
 Do not persist world-space slope targets or attachment joint poses as preferences.

@@ -19,6 +19,7 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `6f7ee10` | Trailing handshake whitespace no longer hides idle PC001 disconnects | 21 sink tests passed, including idle EOF/reconnection and exact replacement-peer frame bytes |
 | `1115ccf` | Registered producer turnover resets Gateway state without admitting old traffic | 19 protocol and 4 process tests; focused Godot/legacy tests; real managed/direct interop and early-exit probe |
 | `e2e3dd1` | Wheeled reverse cannot complete after braking outside its 6 cm arrival window | Six deterministic production-driver cases, including valid reverse and unchanged forward/tracked behavior |
+| `8c8f2da` | Transfer support compares each point against its own baseline and captures precise tracking offsets | New corridor baseline and existing surface-job contract tests; independent initial and follow-up review |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -105,6 +106,17 @@ baseline regression and existing surface-job contract pass on the final candidat
 including displaced/diagonal support, endpoint error, local damage and missing data.
 Review evidence and focused reports are under `automatic-work-review/`,
 `reverse-fix/`, `corridor-final-review/` and `corridor-tolerance-fix/`.
+
+## Video preference review (2026-11-11)
+
+Changing FPS after a refused/deferred fullscreen request overwrote the requested
+mode with DisplayServer's observed windowed mode. The UI now retains a validated
+requested window/FPS pair in memory, uses it when quality reapplies settings,
+and retries the complete pending pair on every video save. The expanded
+`video_settings_test.gd` passes refused-mode/FPS/reload, failed-save recovery,
+quality retry and unrelated-config preservation. Independent static review found
+no introduced high-confidence blocker. The only stderr is the existing Terrain3D
+interpolation deprecation; no display-manager visual acceptance is claimed.
 
 ## Evidence location
 

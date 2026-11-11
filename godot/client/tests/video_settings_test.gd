@@ -19,6 +19,7 @@ func _run() -> void:
 	if had_original_config:
 		original_config = FileAccess.get_file_as_bytes(MotionOperatorUI.CONFIG_PATH)
 	var config := ConfigFile.new()
+	config.set_value("unrelated", "keep", "unchanged")
 	config.save(preferences_path)
 	await _create_scene()
 	check(ui._visual_quality.profile == "balanced", "fresh preferences select medium quality")
@@ -54,6 +55,16 @@ func _run() -> void:
 		window.item_selected.emit(index)
 		config.load(preferences_path)
 		check(config.get_value("video", "window_mode", "") == window.get_item_metadata(index), "requested window mode persists")
+		fps.item_selected.emit(1)
+		config.load(preferences_path)
+		check(config.get_value("video", "window_mode", "") == window.get_item_metadata(index), "FPS change retains requested mode even when DisplayServer refuses it")
+	check(config.get_value("unrelated", "keep", "") == "unchanged", "video saves retain unrelated configuration")
+	await _reload_scene()
+	check(ui._requested_window_mode == "fullscreen" and Engine.max_fps == 120, "reload retains requested fullscreen and FPS pair")
+	quality = ui.get_control_for_test("quality_selector") as OptionButton
+	scale = ui.get_control_for_test("render_scale_selector") as OptionButton
+	window = ui.get_control_for_test("window_mode_selector") as OptionButton
+	fps = ui.get_control_for_test("fps_limit_selector") as OptionButton
 	window.item_selected.emit(0)
 	for index in 3:
 		fps.item_selected.emit(index)
@@ -139,7 +150,10 @@ func _run() -> void:
 	_verify_quality("balanced", 1.0, "invalid preset and multiplier recover")
 	_verify_reconstruction("auto", "non-string algorithm recovers")
 	ui.preferences_path = "user://missing-video-settings-parent-%d/preferences.cfg" % OS.get_process_id()
+	_select("window_mode_selector", "fullscreen")
+	_select("fps_limit_selector", 120)
 	_select("quality_selector", "performance")
+	check(ui._requested_window_mode == "fullscreen" and Engine.max_fps == 120, "quality reapplies pending pair without loading stale disk values")
 	_select("reconstruction_selector", "fsr1")
 	var status := ui.get_control_for_test("video_settings_status") as Label
 	check(status != null and status.visible and status.text.contains("失败"), "save failure is visible to user")
@@ -149,12 +163,16 @@ func _run() -> void:
 	check(ui._warning_label.visible and ui._warning_label.text.contains("保存失败"), "advanced test-toggle failure remains visible")
 	ui._on_test_graphics_toggled(false)
 	ui.preferences_path = preferences_path
-	ui._save_video_config(MotionOperatorUI.WINDOW_MODE_WINDOWED, 120)
+	ui._save_quality_settings()
 	config.load(preferences_path)
+	check(config.get_value("video", "window_mode", "") == "fullscreen", "quality save retries unsaved requested mode")
+	check(config.get_value("video", "fps_limit", -1) == 120, "quality save retries unsaved FPS limit")
 	check(config.get_value("ui", "quality_profile", "") == "performance", "later video save retries unsaved quality")
 	check(is_equal_approx(float(config.get_value("video", "render_scale", 0.0)), 0.75), "later video save retries unsaved scale")
 	check(config.get_value("video", "reconstruction_mode", "") == "fsr1", "later video save retries unsaved algorithm")
 	check(ui._video_settings_error.is_empty(), "successful retry clears save warning")
+	await _reload_scene()
+	check(ui._requested_window_mode == "fullscreen" and Engine.max_fps == 120, "retried video pair survives reload")
 	await _finish()
 
 
