@@ -24,7 +24,8 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `c5b75ae` | Malformed RRD epoch metadata returns invalid_rrd instead of escaping as a server error | Nine actual-file invalid cases, four existing RRD checks and HTTP recovery/non-replacement |
 | `ca4cb98` | Replay cancellation and shutdown arbitrate ownership before mutation or completion | Eleven focused threaded/barrier regressions plus four existing replay checks; independent review |
 | `aca8fb1` | Cancelled queued lifecycle commands cannot mutate state or terminate the simulation thread | Five new legacy/motion-only cases plus nine existing runtime checks; independent review |
-| CAN axis recovery batch (this commit) | Recovered held primary/travel fields require individual neutral before motion or takeover | 64-case recovery regression and existing router test, both exit 0; independent root review |
+| `568c3b9` | Recovered held primary/travel fields require individual neutral before motion or takeover | 64-case recovery regression and existing router test, both exit 0; independent root review |
+| Recording exchange lifecycle batch (this commit) | Cancelled/closing recording operations retain cleanup ownership and foreign commits preserve owner tokens | 18 focused tests including real HTTP model replacement; independent root review |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -174,6 +175,22 @@ drained batch, and lifecycle/source resets clear all individual gates. The new
 APPDATA and the pinned Godot build. Independent root review found no introduced
 high-confidence defect. Evidence: `can-axis-fix-handoff.md` and
 `can-axis-fix/root-review.md`; physical controller acceptance remains pending.
+
+## Recording exchange lifecycle (2026-11-11)
+
+Cancelled blocking RRD operations now discard abandoned results through their
+original exchange. Closing defers storage cleanup until uploads, validators and
+export readers finish; admission stops immediately. Import tokens check session
+ownership before consumption. In-flight validation rejects session/recording
+replacement, and transient generation markers retire with their last owner.
+Concrete runtime capture keeps cleanup tied to the original model across awaits.
+Eighteen focused tests passed, including actual HTTP handler cancellation,
+Windows open files and model replacement during streaming. Ruff and focused
+strict mypy passed; independent root review found no introduced blocker. Evidence:
+`exchange-fix-handoff.md`, `exchange-fix-tests.log`, `exchange-patch-review.md`.
+Ordinary simulation reset preserves recording epoch; the replacement regression
+uses real imported recording installation. Eventual cleanup requires the blocking
+worker to finish; no hard thread cancellation was introduced.
 
 ## Evidence location
 

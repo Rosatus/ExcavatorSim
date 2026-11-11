@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import threading
 import time
 import uuid
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
 from concurrent.futures import Future
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from aiohttp import WSMsgType, web
 from aiohttp.client_exceptions import ClientConnectionResetError
@@ -63,6 +64,7 @@ from .terrain_controller import TerrainCommandError
 from .visual_assets import VisualModelManifest, load_visual_model_manifest
 
 RuntimeLike = Any
+_OperationResult = TypeVar("_OperationResult")
 
 HELLO_TIMEOUT_SECONDS = 3.0
 INPUT_RATE_LIMIT = 80
@@ -464,25 +466,60 @@ def _session_id(request: web.Request) -> str:
     return session_id
 
 
+async def _recording_operation(
+    operation: Callable[[], _OperationResult],
+    discard: Callable[[_OperationResult], object],
+) -> _OperationResult:
+    """A cancelled waiter transfers cleanup to the still-running operation."""
+    lock = threading.Lock()
+    completed: list[_OperationResult] = []
+    abandoned = False
+
+    def run() -> _OperationResult:
+        result = operation()
+        with lock:
+            if abandoned:
+                discard(result)
+            else:
+                completed.append(result)
+        return result
+
+    task = asyncio.create_task(asyncio.to_thread(run))
+    # Keep the executor call alive after handler cancellation, and retrieve a
+    # later exception even when there is no longer a response awaiting it.
+    task.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        with lock:
+            abandoned = True
+            if completed:
+                discard(completed.pop())
+        raise
+
+
 async def _recording_export(request: web.Request) -> web.StreamResponse:
-    runtime = request.app[RUNTIME_KEY]
+    runtime = request.app[RUNTIME_KEY].runtime
     _require_capability(runtime, "recording")
     _session_id(request)
     assert runtime.exchange is not None and runtime.replay is not None
+    exchange = runtime.exchange
     source_mode = runtime.replay.latest.read().source_mode
     try:
-        path = await asyncio.to_thread(runtime.exchange.begin_export, source_mode=source_mode)
+        path = await _recording_operation(
+            lambda: exchange.begin_export(source_mode=source_mode), exchange.finish_export
+        )
     except ExchangeError as exc:
         raise web.HTTPConflict(text=f"{exc.code}: {exc}") from exc
-    response = web.StreamResponse(
-        status=200,
-        headers={
-            "Content-Type": "application/octet-stream",
-            "Content-Disposition": 'attachment; filename="godot-pinocchio-recording.rrd"',
-            "Content-Length": str(path.stat().st_size),
-        },
-    )
     try:
+        response = web.StreamResponse(
+            status=200,
+            headers={
+                "Content-Type": "application/octet-stream",
+                "Content-Disposition": 'attachment; filename="godot-pinocchio-recording.rrd"',
+                "Content-Length": str(path.stat().st_size),
+            },
+        )
         await response.prepare(request)
         with path.open("rb") as handle:
             while block := await asyncio.to_thread(handle.read, 1024 * 1024):
@@ -490,42 +527,50 @@ async def _recording_export(request: web.Request) -> web.StreamResponse:
         await response.write_eof()
         return response
     finally:
-        runtime.exchange.finish_export(path)
+        exchange.finish_export(path)
 
 
 async def _recording_import_validate(request: web.Request) -> web.Response:
-    runtime = request.app[RUNTIME_KEY]
+    runtime = request.app[RUNTIME_KEY].runtime
     _require_capability(runtime, "recording")
     assert runtime.exchange is not None
+    exchange = runtime.exchange
     session_id = _session_id(request)
     expected_epoch = request.query.get("expected_recording_epoch", "")
     if not expected_epoch:
         raise web.HTTPBadRequest(text="expected_recording_epoch is required")
-    path = runtime.exchange.upload_path()
-    total = 0
     try:
-        with path.open("xb") as handle:
-            async for block in request.content.iter_chunked(1024 * 1024):
-                total += len(block)
-                if total > RECORDING_UPLOAD_MAX_BYTES:
-                    raise web.HTTPRequestEntityTooLarge(
-                        max_size=RECORDING_UPLOAD_MAX_BYTES, actual_size=total
-                    )
-                handle.write(block)
-        if total == 0:
-            raise web.HTTPBadRequest(text="RRD upload is empty")
-        summary = await asyncio.to_thread(
-            runtime.exchange.stage_import,
-            path,
-            expected_recording_epoch=expected_epoch,
-            session_id=session_id,
-        )
+        with exchange.upload(session_id=session_id) as (path, generation):
+            validation_started = False
+            try:
+                total = 0
+                with path.open("xb") as handle:
+                    async for block in request.content.iter_chunked(1024 * 1024):
+                        total += len(block)
+                        if total > RECORDING_UPLOAD_MAX_BYTES:
+                            raise web.HTTPRequestEntityTooLarge(
+                                max_size=RECORDING_UPLOAD_MAX_BYTES, actual_size=total
+                            )
+                        handle.write(block)
+                if total == 0:
+                    raise web.HTTPBadRequest(text="RRD upload is empty")
+                validation_started = True
+                summary = await _recording_operation(
+                    lambda: exchange.stage_import(
+                        path,
+                        expected_recording_epoch=expected_epoch,
+                        session_id=session_id,
+                        session_generation=generation,
+                    ),
+                    lambda staged: exchange.cancel(staged.token, session_id=session_id),
+                )
+            finally:
+                # Once validation starts, its worker owns the path until its
+                # read completes. A cancelled HTTP task must not unlink it early.
+                if not validation_started:
+                    path.unlink(missing_ok=True)
     except ExchangeError as exc:
-        path.unlink(missing_ok=True)
         raise web.HTTPBadRequest(text=f"{exc.code}: {exc}") from exc
-    except BaseException:
-        path.unlink(missing_ok=True)
-        raise
     return web.json_response(
         {
             "token": summary.token,
@@ -541,9 +586,10 @@ async def _recording_import_validate(request: web.Request) -> web.Response:
 
 
 async def _recording_import_commit(request: web.Request) -> web.Response:
-    runtime = request.app[RUNTIME_KEY]
+    runtime = request.app[RUNTIME_KEY].runtime
     _require_capability(runtime, "recording")
     assert runtime.exchange is not None and runtime.terrain is not None
+    exchange, terrain = runtime.exchange, runtime.terrain
     session_id = _session_id(request)
     try:
         payload = await request.json()
@@ -556,11 +602,11 @@ async def _recording_import_commit(request: web.Request) -> web.Response:
         expected_epoch = payload["expected_recording_epoch"]
         if not isinstance(token, str) or not isinstance(expected_epoch, str):
             raise ValueError("commit fields must be strings")
-        future = runtime.exchange.commit_import(
+        future = exchange.commit_import(
             token, expected_recording_epoch=expected_epoch, session_id=session_id
         )
         result = await asyncio.wrap_future(future)
-        runtime.terrain.sync_source(result.recording_epoch, result.source_mode)
+        terrain.sync_source(result.recording_epoch, result.source_mode)
     except (ValueError, ExchangeError, ReplayCommandError) as exc:
         code = (
             exc.code if isinstance(exc, (ExchangeError, ReplayCommandError)) else "invalid_request"
@@ -578,7 +624,7 @@ async def _recording_import_commit(request: web.Request) -> web.Response:
 
 
 async def _recording_import_cancel(request: web.Request) -> web.Response:
-    runtime = request.app[RUNTIME_KEY]
+    runtime = request.app[RUNTIME_KEY].runtime
     _require_capability(runtime, "recording")
     assert runtime.exchange is not None
     session_id = _session_id(request)

@@ -27,6 +27,23 @@ to `invalid_rrd` and HTTP returns 400 without replacing the live timeline. Real
 RRD-file and HTTP regressions in `test_rrd_metadata.py` verify malformed shapes,
 unchanged retained sample data and a later valid upload in the same exchange.
 
+Recording exchange lifecycle correction: cancelling an asyncio waiter does not
+stop its RRD worker. The HTTP operation wrapper retains result ownership until
+delivery or discards an abandoned export/import token through the original
+exchange. Recording handlers capture a concrete runtime before awaits so model
+replacement cannot redirect cleanup or terrain synchronization to a new runtime.
+Closing an exchange rejects admission immediately and defers temporary directory
+deletion until active upload handles, validation and export readers finish; never
+wait on the event loop for a response's finally block. Windows rejects deletion
+of an open response file and previously interrupted the remaining runtime cleanup.
+Session cancellation invalidates upload/validation generations before token
+publication; generation markers exist only while upload/validation is active.
+Import confirmation checks ownership before consuming a token, so a foreign
+session's rejection leaves the owner's staged file and token usable.
+`test_exchange_lifecycle.py` uses real RRD files, barrier-controlled cancellation,
+Windows open handles and an HTTP stream spanning an actual model switch to verify
+eventual cleanup, unchanged live recording on rejection and subsequent requests.
+
 ## Failure semantics
 
 - Invalid input is rejected without mutating authority state.
