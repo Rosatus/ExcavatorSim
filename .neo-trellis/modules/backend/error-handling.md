@@ -19,6 +19,14 @@ types and oversized integer timestamps must raise `ProtocolError`, not escape as
 recoverable error followed by a successful ping on the same session; ordinary
 timestamps and full unsigned-64-bit input sequences remain accepted.
 
+RRD metadata correction: `simulation_epochs` is serialized JSON, not a trusted
+`list[str]` despite a type cast. Decode failures (including excessive nesting),
+non-array/empty values, non-string/empty items and duplicate identities must raise
+`RrdProfileError` before rebuilding event IDs. `RecordingExchange` translates it
+to `invalid_rrd` and HTTP returns 400 without replacing the live timeline. Real
+RRD-file and HTTP regressions in `test_rrd_metadata.py` verify malformed shapes,
+unchanged retained sample data and a later valid upload in the same exchange.
+
 ## Failure semantics
 
 - Invalid input is rejected without mutating authority state.

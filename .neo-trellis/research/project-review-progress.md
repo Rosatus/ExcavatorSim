@@ -20,6 +20,7 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `1115ccf` | Registered producer turnover resets Gateway state without admitting old traffic | 19 protocol and 4 process tests; focused Godot/legacy tests; real managed/direct interop and early-exit probe |
 | `e2e3dd1` | Wheeled reverse cannot complete after braking outside its 6 cm arrival window | Six deterministic production-driver cases, including valid reverse and unchanged forward/tracked behavior |
 | `8c8f2da` | Transfer support compares each point against its own baseline and captures precise tracking offsets | New corridor baseline and existing surface-job contract tests; independent initial and follow-up review |
+| `29670e7` | FPS/quality saves retain the requested window mode and failed-save pending pair | Expanded video-settings regression and independent review |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -117,6 +118,23 @@ and retries the complete pending pair on every video save. The expanded
 quality retry and unrelated-config preservation. Independent static review found
 no introduced high-confidence blocker. The only stderr is the existing Terrain3D
 interpolation deprecation; no display-manager visual acceptance is claimed.
+
+## Backend recording review (2026-11-11)
+
+Actual malformed RRD files established that unchecked epoch metadata escaped as
+TypeError/JSONDecodeError instead of the typed import error. The importer now
+validates the serialized identity list before reconstructing IDs. Nine real-file
+invalid cases, the four existing RRD checks and a real HTTP scenario pass: each
+invalid upload returns 400/invalid_rrd, retained sample data stays unchanged, and
+a subsequent valid upload succeeds. Ruff and focused strict mypy pass. Independent
+review found no introduced high-confidence blocker. Initial HTTP test setup
+incorrectly assumed no live append; its corrected prefix comparison passed without
+rerunning unchanged file cases. Evidence: `rrd-metadata-after.log`,
+`rrd-http-after.log`, `rrd-final-review.md`.
+
+The same bounded review reproduced replay request-cancellation and shutdown
+admission defects; lifecycle repair is tracked separately. These services belong
+to the optional legacy backend profile, not the product-default gateway-only path.
 
 ## Evidence location
 

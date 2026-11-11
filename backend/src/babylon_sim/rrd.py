@@ -217,6 +217,7 @@ def import_rrd(path: Path, *, expected_model_version: str | None = None) -> Impo
     source_mode, calibration_version = _validate_metadata(
         metadata, expected_model_version=expected_model_version
     )
+    simulation_epochs = _read_simulation_epochs(metadata["simulation_epochs"])
     times, sequences, simulation_time = _read_scalars(
         batches[SIMULATION_TIME_ENTITY], SIMULATION_TIME_ENTITY
     )
@@ -246,7 +247,6 @@ def import_rrd(path: Path, *, expected_model_version: str | None = None) -> Impo
     _require_same_keys(times, sequences, source_times, source_sequences, SOURCE_SEQUENCE_ENTITY)
     _require_same_keys(times, sequences, input_times, input_sequences, LAST_INPUT_SEQUENCE_ENTITY)
 
-    simulation_epochs = tuple(cast(list[str], json.loads(metadata["simulation_epochs"])))
     epoch_events = _read_state_events(batches[SIMULATION_EPOCH_ENTITY], "simulation_epoch")
     lifecycle_events = _read_state_events(batches[LIFECYCLE_ENTITY], "lifecycle")
     quality_events = _read_quality_events(batches[QUALITY_ENTITY])
@@ -571,6 +571,22 @@ def _require_same_keys(
         expected_sequences, actual_sequences
     ):
         raise RrdProfileError(f"{label} does not share the canonical dual indexes")
+
+
+def _read_simulation_epochs(encoded: str) -> tuple[str, ...]:
+    try:
+        values = json.loads(encoded)
+    except (ValueError, RecursionError) as exc:
+        raise RrdProfileError("simulation_epochs must be valid JSON") from exc
+    if (
+        not isinstance(values, list)
+        or not values
+        or any(not isinstance(value, str) or not value for value in values)
+    ):
+        raise RrdProfileError("simulation_epochs must be a nonempty array of nonempty strings")
+    if len(set(values)) != len(values):
+        raise RrdProfileError("simulation_epochs must contain unique values")
+    return tuple(values)
 
 
 def _forward_fill_strings(
