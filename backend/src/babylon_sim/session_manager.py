@@ -157,14 +157,14 @@ class RuntimeSessionManager:
                         "model_switch_busy",
                         "model switching requires all established sessions to disconnect",
                     )
-                old_runtime = self._runtime
-                old_runtime.stop()
                 try:
                     replacement = self._build_runtime(selected, profile=self._profile)
                 except Exception as exc:
                     raise ModelSelectionError(
                         "model_contract_mismatch", f"could not construct model {selected.model_id}"
                     ) from exc
+                old_runtime = self._runtime
+                old_runtime.stop()
                 self._runtime = replacement
                 self._descriptor = selected
                 if self._started:

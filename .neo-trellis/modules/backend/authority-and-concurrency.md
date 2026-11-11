@@ -42,3 +42,12 @@ Good: resolve every endpoint and replay worker through the selected descriptor
 and create new queues/epochs on a successful switch. Bad: relabel a fixed
 SY205 visual manifest as another model, or hot-reload a URDF underneath an
 existing peer.
+
+Observed failure handling: construct the replacement before stopping the current
+runtime. A URDF/calibration construction failure returns `model_contract_mismatch`
+without changing the active identity, epoch or running state, and does not reserve
+the rejected session. Stopping first leaves the advertised current model unusable
+after a recoverable selection error. Evidence:
+`test_failed_model_construction_preserves_running_session` covers gateway-only,
+motion-only and legacy, including reconnect/command execution on the unchanged
+runtime and a later successful switch that closes it.

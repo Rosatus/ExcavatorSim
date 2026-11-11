@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 
 from babylon_sim.model import ExcavatorModel
 from babylon_sim.model_registry import ModelRegistryError, load_model_registry
+from babylon_sim.runtime_types import RuntimeProfile
 from babylon_sim.session_manager import ModelSelectionError, RuntimeSessionManager
 
 
@@ -86,5 +88,41 @@ def test_legacy_replay_uses_selected_model_identity() -> None:
     try:
         assert manager.runtime.replay is not None
         assert manager.runtime.replay.replay_model.model_version == "sy135-reference-urdf-v1"
+    finally:
+        manager.stop()
+
+
+@pytest.mark.parametrize("profile", ["gateway-only", "motion-only", "legacy"])
+def test_failed_model_construction_preserves_running_session(profile: RuntimeProfile) -> None:
+    manager = RuntimeSessionManager(model_id="sy135", profile=profile)
+    manager.start()
+    original = manager.runtime
+    original_epoch = original.stream_epoch
+    try:
+        with (
+            patch.object(
+                manager, "_build_runtime", side_effect=ValueError("invalid model calibration")
+            ),
+            pytest.raises(ModelSelectionError) as error,
+        ):
+            manager.acquire("failed-switch", "sy205")
+        assert error.value.code == "model_contract_mismatch"
+        assert manager.established_session_count == 0
+        assert manager.runtime is original
+        assert manager.model_id == "sy135"
+        assert original.stream_epoch == original_epoch
+        assert original.is_running()
+
+        reconnected = manager.acquire("reconnected", "sy135")
+        assert reconnected is original
+        result = reconnected.submit_command("reconnected", "resume", "start").result(timeout=1.0)
+        assert result.lifecycle == "running"
+        manager.release("reconnected")
+
+        replacement = manager.acquire("successful-switch", "sy205")
+        assert replacement is not original
+        assert replacement.is_running()
+        assert not original.is_running()
+        assert manager.model_id == "sy205"
     finally:
         manager.stop()
