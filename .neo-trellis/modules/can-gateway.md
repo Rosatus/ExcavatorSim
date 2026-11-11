@@ -87,3 +87,16 @@ partial input must never set the handshake-connected state or restart the deadli
 Evidence: `TcpPc001HandshakeTest` and the loopback fragmented-read/frame-delivery
 regression in `tools/can_gateway/tests/test_pc001_sink.py`. These establish stream
 handling and unchanged frame bytes, not physical CAN/receiver acceptance.
+
+## Recording segment file ownership
+
+Observed correction: wall-clock names have one-second resolution, so stopping and
+restarting recording in the same second can request an existing file. The former
+CSV write mode truncated that completed segment. `CanapeCsvWriter` now exclusively
+creates the requested path, retrying with `_1`, `_2`, etc. on collisions; callers
+report `writer.path`, including the STOP acknowledgment and smoke output. File
+creation, not an existence check or process-local counter, arbitrates concurrent
+writers and names retained from previous runs or a clock rollback. CSV columns and
+per-segment sequence numbering are unchanged. Evidence: `test_csv_recording.py`
+covers retained bytes, simultaneous creators, and real loopback gateway START /
+STOP under a fixed filename timestamp with an existing prior-process segment.

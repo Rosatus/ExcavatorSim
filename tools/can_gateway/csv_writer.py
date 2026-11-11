@@ -15,10 +15,20 @@ from can_channel import CanChannel
 
 class CanapeCsvWriter:
     def __init__(self, path: Path) -> None:
-        self._path = Path(path)
+        requested = Path(path)
+        self._path = requested
         self._row_count = 0
         self._sequence = 0
-        self._fp = self._path.open("w", encoding="utf-8-sig", newline="", buffering=1)
+        suffix = 0
+        while True:
+            try:
+                # Exclusive creation also protects against concurrent writers
+                # and names left by an earlier process or clock rollback.
+                self._fp = self._path.open("x", encoding="utf-8-sig", newline="", buffering=1)
+                break
+            except FileExistsError:
+                suffix += 1
+                self._path = requested.with_name(f"{requested.stem}_{suffix}{requested.suffix}")
         header = ",".join(
             [
                 "序号",

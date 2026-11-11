@@ -1107,7 +1107,7 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                         stamp = time.strftime("%Y%m%d_%H%M%S")
                         csv_path = out_path / f"can_telemetry_{stamp}.csv"
                         writer = CanapeCsvWriter(csv_path)
-                        print(f"recording -> {csv_path}")
+                        print(f"recording -> {writer.path}")
                     recording = True
                     core.publish(recording=True)
                     core.emit_event("recording_started", "godot", path=str(writer.path))
@@ -1737,7 +1737,7 @@ def run_with_injection(
                 ict_sink.purge(reason="shutdown")
             ict_sink.close()
         sock.close()
-        print(f"smoke wrote {writer.row_count} frames -> {csv_path}")
+        print(f"smoke wrote {writer.row_count} frames -> {writer.path}")
     return 0 if writer.row_count >= args.max_rows else 1
 
 
