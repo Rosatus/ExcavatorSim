@@ -1,8 +1,10 @@
 # Continuous project review
 
 User objective (2026-11-11): keep reviewing and optimizing the whole ExcavatorSim
-repository, committing each completed improvement. The objective remains active;
-the bounded passes below do not establish whole-project completion. External
+repository, committing each completed improvement. The user subsequently cleared
+the continuous goal and requested completion of the current round followed by
+wrap-up. This round is closed; these bounded passes do not establish whole-project
+completion. External
 Launcher/Adapter repositories are outside this checkout's ownership.
 
 ## Completed and committed improvements
@@ -25,7 +27,8 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `ca4cb98` | Replay cancellation and shutdown arbitrate ownership before mutation or completion | Eleven focused threaded/barrier regressions plus four existing replay checks; independent review |
 | `aca8fb1` | Cancelled queued lifecycle commands cannot mutate state or terminate the simulation thread | Five new legacy/motion-only cases plus nine existing runtime checks; independent review |
 | `568c3b9` | Recovered held primary/travel fields require individual neutral before motion or takeover | 64-case recovery regression and existing router test, both exit 0; independent root review |
-| Recording exchange lifecycle batch (this commit) | Cancelled/closing recording operations retain cleanup ownership and foreign commits preserve owner tokens | 18 focused tests including real HTTP model replacement; independent root review |
+| `eec0c62` | Cancelled/closing recording operations retain cleanup ownership and foreign commits preserve owner tokens | 18 focused tests including real HTTP model replacement; independent root review |
+| Terrain retention batch (this commit) | Pruned terrain revisions return unavailable instead of hanging the asyncio HTTP bridge | 23 focused tests including real pruning/HTTP recovery and exact retained bytes; independent root review |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -191,6 +194,22 @@ strict mypy passed; independent root review found no introduced blocker. Evidenc
 Ordinary simulation reset preserves recording epoch; the replacement regression
 uses real imported recording installation. Eventual cleanup requires the blocking
 worker to finish; no hard thread cancellation was introduced.
+
+## Terrain retention and round closure (2026-11-11)
+
+The final bounded terrain review reproduced a pruned checkpoint lookup leaking
+`StopIteration`, which asyncio cannot transfer into the HTTP Future. The narrow
+`TerrainRevisionUnavailableError` now becomes `terrain_snapshot_unavailable`
+(404), while corruption diagnostics remain distinct. Twenty-three focused tests
+passed, including real pruning, bounded HTTP failure and retained bytes/digests.
+Ruff, formatting and focused strict mypy passed; independent root review found no
+introduced blocker. Evidence: `terrain-async-review/fix-handoff.md` and
+`terrain-async-review/root-review.md`.
+
+All fixes opened in this round are finished and locally committed. No further
+review is scheduled or delegated. The pre-existing Launcher r7 documentation
+changes in map.md and external-can-tools.md remain outside these commits. No
+push, native release, physical CAN or subjective visual acceptance was performed.
 
 ## Evidence location
 

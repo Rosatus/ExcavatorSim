@@ -8,6 +8,17 @@
 
 `TerrainController` is the only owner of active terrain history. Live edits are newest-wins inputs; expensive terrain work runs on its edit thread and bounded executor. `TerrainTimeline` and `TerrainEditEvent` preserve deterministic replay. Stable substrate and loose depth are authoritative layers; the derived surface is what protocol snapshots expose.
 
+Retained snapshot correction (2026-11-11): a revision below the newest revision
+is not necessarily reconstructible after pruning. `TerrainTimeline` rejects a
+revision without a retained checkpoint using `TerrainRevisionUnavailableError`;
+`TerrainController.snapshot_for()` translates that specific availability failure
+to `terrain_snapshot_unavailable` (HTTP 404), leaving corruption errors distinct.
+An unchecked checkpoint `next()` previously leaked `StopIteration`, which cannot
+be copied into an asyncio Future and left the HTTP thread bridge waiting forever.
+`test_terrain_snapshot_retention.py` exercises real recording retention and edit
+worker pruning, bounded HTTP 404 responses, then exact retained snapshot bytes and
+digests. Existing deterministic terrain reconstruction checks remain applicable.
+
 ## Lifecycle
 
 Every worker and executor must have an explicit `close()` path. `RuntimeController.stop()` stops the simulation thread, replay worker, exchange, terrain controller, and pending command futures. Do not add daemon threads that silently outlive the authority.

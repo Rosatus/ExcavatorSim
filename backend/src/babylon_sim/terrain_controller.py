@@ -21,6 +21,7 @@ from .terrain_excavation import (
     TerrainMaterialized,
     TerrainPatch,
     TerrainRevisionInfo,
+    TerrainRevisionUnavailableError,
     TerrainTimeline,
 )
 
@@ -438,7 +439,12 @@ class TerrainController:
                 raise TerrainCommandError(
                     "terrain_snapshot_unavailable", "terrain revision is unavailable"
                 )
-            materialized = boundary.timeline.materialize_revision(terrain_revision)
+            try:
+                materialized = boundary.timeline.materialize_revision(terrain_revision)
+            except TerrainRevisionUnavailableError as exc:
+                raise TerrainCommandError(
+                    "terrain_snapshot_unavailable", "terrain revision is unavailable"
+                ) from exc
             view = self._view(
                 recording_epoch,
                 materialized.sample_sequence,

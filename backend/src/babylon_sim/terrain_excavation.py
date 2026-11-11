@@ -51,6 +51,10 @@ class TerrainHistoryError(RuntimeError):
     """Raised when retained terrain history cannot remain reconstructible."""
 
 
+class TerrainRevisionUnavailableError(TerrainHistoryError):
+    """Raised when a requested revision is outside reconstructible history."""
+
+
 @dataclass(frozen=True)
 class TerrainEditInput:
     recording_epoch: str
@@ -565,7 +569,7 @@ class TerrainTimeline:
 
     def materialize_revision(self, revision: int) -> TerrainMaterialized:
         if revision < 0 or revision > self.current_revision:
-            raise TerrainHistoryError("terrain revision is unavailable")
+            raise TerrainRevisionUnavailableError("terrain revision is unavailable")
         if revision == self.current_revision:
             digest = snapshot_digest(self._current.heights)
             return TerrainMaterialized(
@@ -577,7 +581,11 @@ class TerrainTimeline:
                 height_min_m=float(np.min(self._current.heights)),
                 height_max_m=float(np.max(self._current.heights)),
             )
-        checkpoint = next(item for item in reversed(self._checkpoints) if item.revision <= revision)
+        checkpoint = next(
+            (item for item in reversed(self._checkpoints) if item.revision <= revision), None
+        )
+        if checkpoint is None:
+            raise TerrainRevisionUnavailableError("terrain revision is no longer retained")
         shape = (self.baseline.domain.rows, self.baseline.domain.columns)
         stable = np.frombuffer(
             zlib.decompress(checkpoint.compressed_stable_heights), dtype="<f4"
