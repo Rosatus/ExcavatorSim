@@ -1,6 +1,6 @@
 # Automatic waypoint driving
 
-The product uses Godot-local fixed-tick guidance. `WaypointDriver` produces normalized commands; `TrackedChassisController` arbitrates manual/automatic input; the existing Jolt body remains the only chassis pose writer. Python and MCP are not runtime dependencies. There is no obstacle planner. Surface excavation jobs can request tracked reverse travel or a single straight wheeled retreat (within 3 degrees of the rear heading); the training square retains forward travel. Wheeled reverse uses a 6 cm arrival window and a low-speed approach rather than the forward corner radius. The short SY155W surface-sector regression verifies a 0.696 m retreat followed by cutting; general reverse manoeuvres remain unsupported.
+The product uses Godot-local fixed-tick guidance. `WaypointDriver` produces normalized commands; `TrackedChassisController` arbitrates manual/automatic input; the existing Jolt body remains the only chassis pose writer. Python and MCP are not runtime dependencies. There is no obstacle planner. Surface excavation jobs can request tracked reverse travel or a single straight wheeled retreat (within 3 degrees of the rear heading); the training square retains forward travel. Wheeled reverse uses a 6 cm arrival window and a low-speed approach rather than the forward corner radius. That window still applies after braking: a stopped retreat outside 6 cm fails with `position_tolerance` without counting the waypoint or attempting a corrective forward manoeuvre. The short SY155W surface-sector regression verifies a 0.696 m retreat followed by cutting; general reverse manoeuvres remain unsupported.
 
 ## Use
 
@@ -21,6 +21,13 @@ Tracked pivot entry while driving uses a 0.65 rad (~37.2°) error against the fi
 Commands are produced from the last accepted physics snapshot. Epoch changes, nonfinite state, stale ticks, sustained unsupported motion and no progress stop the task. Alignment has its own progress watchdog, and each segment has an overall timeout. Neutral rearming is explicit for both drive types. No transforms, velocities, force constants or COM values are overwritten by guidance.
 
 ## Automated acceptance
+
+`tests/waypoint_arrival_test.gd` exercises production guidance with deterministic
+physics snapshots. It covers a reverse retreat that enters the 6 cm window then
+coasts 25 cm, an in-window stopped retreat, large overshoot without automatic
+correction, and unchanged forward-wheel/tracked arrival behavior. Entering the
+window once is insufficient evidence of a completed precise arrival; the stopped
+position must still satisfy the selected tolerance.
 
 Run with the project's pinned Godot/Jolt executable (on the current machine `C:\apps\godot_voxel\godot.windows.editor.x86_64.exe`):
 

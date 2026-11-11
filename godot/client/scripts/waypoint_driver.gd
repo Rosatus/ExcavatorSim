@@ -218,11 +218,13 @@ func step(delta: float, physics_snapshot: Dictionary) -> Vector3:
 		state = "braking"
 	if state == "braking":
 		# Never advance the waypoint after coasting outside the precision window.
-		# A missed corner needs an explicit restart, not a pivot beside the edge.
-		if not wheeled and distance_m > TRACK_POSITION_TOLERANCE and speed < stop_speed:
+		# A missed tracked corner or straight wheel retreat needs an explicit
+		# restart; reverse guidance cannot plan a corrective forward manoeuvre.
+		var position_tolerance := arrival_radius if wheeled else TRACK_POSITION_TOLERANCE
+		if (not wheeled or reverse) and distance_m > position_tolerance and speed < stop_speed:
 			_fail("position_tolerance")
 			return stopped
-		if distance_m > ARRIVAL_RADIUS + 0.25 and speed < STOP_SPEED:
+		if not (wheeled and reverse) and distance_m > ARRIVAL_RADIUS + 0.25 and speed < STOP_SPEED:
 			state = "driving" if wheeled else "aligning"
 			_stable_s = 0.0
 			return stopped

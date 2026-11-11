@@ -17,6 +17,7 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `1fbd0120` | CSV segment collisions cannot truncate completed recordings | 3 new regressions, including concurrent writers and actual gateway process; 59 existing passes, 1 optional external-reader skip |
 | `fff1c44` | Full-release Gateway builds stay in staging until installation | 3 temporary-tree PowerShell orchestration tests: export failure, rollback, success |
 | `6f7ee10` | Trailing handshake whitespace no longer hides idle PC001 disconnects | 21 sink tests passed, including idle EOF/reconnection and exact replacement-peer frame bytes |
+| `1115ccf` | Registered producer turnover resets Gateway state without admitting old traffic | 19 protocol and 4 process tests; focused Godot/legacy tests; real managed/direct interop and early-exit probe |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -82,8 +83,20 @@ failure process regression and the expanded bridge test pass; a real early-exit
 probe now confirms the captured child PID is gone. Existing subjective/hardware
 acceptance remains pending; no release binary was built by this pass.
 
-Continued review has independently reproduced corridor-baseline and wheeled reverse
-arrival defects in automatic work; their fixes are tracked in separate batches.
+## Automatic-work review (2026-11-11)
+
+Independent deterministic reproduction established that a wheeled reverse route
+could enter its 6 cm arrival window, coast 25 cm and still complete 20 cm beyond
+the target. Braking now retains the reverse position tolerance; once stopped
+outside it, guidance reports `position_tolerance` without counting the waypoint
+or trying an unsupported corrective manoeuvre. `waypoint_arrival_test.gd` passes
+six cases including valid reverse, large overshoot, ordinary forward-wheel and
+tracked acceptance/rejection. Exit 0, stderr empty; no subjective driving claim.
+
+The same review reproduced an incorrect shared height baseline in transfer
+corridor checks. That fix is tracked in a separate batch. Review evidence and
+focused reports are under `automatic-work-review/` and `reverse-fix/` in the
+evidence directory.
 
 ## Evidence location
 
