@@ -1208,6 +1208,8 @@ func _input(event: InputEvent) -> void:
 		_set_prompt_mode("keyboard")
 	var toggle: bool = (event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed)
 	var back: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B and event.pressed
+	# Sampling consumes the stick latch; reuse this result for the focus move.
+	var navigation_direction := _menu_navigation_direction(event) if not _panel_collapsed and not _confirmation.visible else 0
 	if toggle or (back and not _panel_collapsed):
 		get_viewport().set_input_as_handled()
 		if _confirmation.visible:
@@ -1219,8 +1221,8 @@ func _input(event: InputEvent) -> void:
 		var tabs := _menu["tabs"] as TabContainer
 		tabs.current_tab = wrapi(tabs.current_tab + (-1 if event.button_index == JOY_BUTTON_LEFT_SHOULDER else 1), 0, tabs.get_tab_count())
 		get_viewport().set_input_as_handled()
-	elif not _panel_collapsed and not _confirmation.visible and _menu_navigation_direction(event) != 0:
-		_move_menu_focus(_menu_navigation_direction(event))
+	elif navigation_direction != 0:
+		_move_menu_focus(navigation_direction)
 		get_viewport().set_input_as_handled()
 	elif not _panel_collapsed and not _confirmation.visible and event is InputEventJoypadMotion and event.axis == JOY_AXIS_LEFT_Y and absf(event.axis_value) >= 0.3:
 		# Left-stick deflection is consumed by the curated focus list; letting
