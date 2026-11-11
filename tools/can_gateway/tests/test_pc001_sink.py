@@ -9,6 +9,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 if str(TOOLS_DIR) not in sys.path:
@@ -22,6 +23,48 @@ from pc001_sink import (  # noqa: E402
     TcpPc001Sink,
 )
 from sinks import CAN_EFF_FLAG  # noqa: E402
+
+
+class TcpPc001HandshakeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        # Handshake parsing has no listener or service-thread dependencies.
+        self.sink = object.__new__(TcpPc001Sink)
+
+    def test_accepts_every_response_split(self) -> None:
+        for split in range(1, 5):
+            with self.subTest(split=split):
+                client = Mock()
+                client.recv.side_effect = [b"PC001"[:split], b"PC001"[split:]]
+                self.assertTrue(self.sink._handshake(client))
+                client.sendall.assert_called_once_with(b"who")
+
+    def test_accepts_fragmented_whitespace_wrapped_response(self) -> None:
+        client = Mock()
+        client.recv.side_effect = [b" \t", b"P", b"C0", b"01\r\n"]
+        self.assertTrue(self.sink._handshake(client))
+
+    def test_rejects_invalid_or_truncated_response(self) -> None:
+        for chunks in ([b"PC", b"X"], [b"PC0", b""], [b"PC001X"]):
+            with self.subTest(chunks=chunks):
+                client = Mock()
+                client.recv.side_effect = chunks
+                self.assertFalse(self.sink._handshake(client))
+
+    def test_fragmented_response_cannot_extend_handshake_deadline(self) -> None:
+        client = Mock()
+        client.recv.side_effect = [b"P", b"C", b"001"]
+        with patch("pc001_sink.time.monotonic", side_effect=[100.0, 101.0, 108.0, 110.0]):
+            self.assertFalse(self.sink._handshake(client))
+        self.assertEqual(client.recv.call_count, 2)
+        self.assertEqual(
+            [call.args[0] for call in client.settimeout.call_args_list], [10.0, 9.0, 2.0]
+        )
+
+    def test_handshake_response_is_bounded(self) -> None:
+        client = Mock()
+        client.recv.return_value = b" " * 32
+        self.assertFalse(self.sink._handshake(client))
+        client.recv.assert_called_once_with(32)
 
 
 def free_port() -> int:
@@ -93,6 +136,28 @@ class TcpPc001SinkTest(unittest.TestCase):
             can_id, payload = frames[0]
             self.assertEqual(can_id, 0x256)
             self.assertEqual(payload, b"\x09\x00\x00\x00\xfb\xff\xff\xff")
+        finally:
+            client.close()
+
+    def test_fragmented_handshake_admits_client_and_transmits_frame(self) -> None:
+        self.sink.close()
+
+        class FragmentedReadSink(TcpPc001Sink):
+            def _handshake(self, client):
+                # Force real socket reads to split the token without relying
+                # on packet coalescing or sleeps in the sending client.
+                fragmented = Mock(wraps=client)
+                fragmented.recv.side_effect = lambda count: client.recv(min(count, 1))
+                return super()._handshake(fragmented)
+
+        self.sink = FragmentedReadSink("127.0.0.1", self.port)
+        client = _Client(self.port)
+        try:
+            self.assertTrue(self.wait_handshake_state(True))
+            self.sink.append(0x256, b"\x31" * 8)
+            count, frames = client.recv_batch()
+            self.assertEqual(count, 1)
+            self.assertEqual(frames, [(0x256, b"\x31" * 8)])
         finally:
             client.close()
 

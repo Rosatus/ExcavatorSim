@@ -32,6 +32,7 @@ BATCH_PREFIX_STRUCT = struct.Struct("<H")
 SINGLE_FRAME_SIZE = CAN_FRAME_SIZE + CHANNEL_STRUCT.size
 MAX_BATCH_FRAMES = 100
 HANDSHAKE_TIMEOUT_S = 10.0
+MAX_HANDSHAKE_BYTES = 32
 SEND_TIMEOUT_S = 1.0
 DEFAULT_QUEUE_CAPACITY = 1_000
 
@@ -227,10 +228,27 @@ class TcpPc001Sink:
 
     def _handshake(self, client: socket.socket) -> bool:
         try:
+            deadline = time.monotonic() + HANDSHAKE_TIMEOUT_S
             client.settimeout(HANDSHAKE_TIMEOUT_S)
             client.sendall(b"who")
-            response = client.recv(32)
-            return response.strip() == b"PC001"
+            response = bytearray()
+            while len(response) < MAX_HANDSHAKE_BYTES:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                client.settimeout(remaining)
+                chunk = client.recv(MAX_HANDSHAKE_BYTES - len(response))
+                if not chunk:
+                    return False
+                response.extend(chunk)
+                token = response.strip()
+                if token == b"PC001":
+                    return True
+                # TCP may split the response at any byte. Only a valid prefix
+                # may wait for more, under the original bounded deadline.
+                if not b"PC001".startswith(token):
+                    return False
+            return False
         except OSError:
             return False
 

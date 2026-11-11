@@ -75,3 +75,15 @@ Observed: `elevation_guidance.py` mirrors GuideSystem calibrated tooth-center FK
 Correction: the earlier schema alias acceptance does not establish physical chain equivalence. SY155W simulation is boom→boom2→arm, while GuideSystem geometry is boom→arm→arm2; elevation rejects this model until a verified mapping and measured lengths exist. Legacy CAN encoding remains unchanged.
 
 Historical comparison (2026-10-29; numeric result superseded by the 2026-11-03 calibration update): passing calibrated-FK matrix tests and the +1.25 m translation test does not establish parity with the simulator tooth. SY135 calibration lengths differ from the current visual/physics geometry; datum subtraction cannot remove angle-dependent error. A resource-FK comparison through the actual QmlCanMapper/elevation code yields a −5.791 mm relative-height discrepancy for boom +10° from neutral (level chassis, native bucket). This is not a live-game sample or a global error bound. See `docs/elevation-guidance.md` for the comparison and attachment/polling limitations.
+
+## PC001 handshake stream parsing
+
+Observed correction: a TCP `recv()` is not a complete message. The former
+single-read handshake rejected valid `PC001` responses split across reads.
+`TcpPc001Sink._handshake` now accumulates valid prefixes with the existing
+whitespace compatibility, a 32-byte cap, and one 10-second monotonic deadline
+covering greeting and response. Invalid prefixes, EOF and timeout remain failures;
+partial input must never set the handshake-connected state or restart the deadline.
+Evidence: `TcpPc001HandshakeTest` and the loopback fragmented-read/frame-delivery
+regression in `tools/can_gateway/tests/test_pc001_sink.py`. These establish stream
+handling and unchanged frame bytes, not physical CAN/receiver acceptance.
