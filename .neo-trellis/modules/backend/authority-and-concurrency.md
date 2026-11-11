@@ -12,6 +12,19 @@
 
 Every worker and executor must have an explicit `close()` path. `RuntimeController.stop()` stops the simulation thread, replay worker, exchange, terrain controller, and pending command futures. Do not add daemon threads that silently outlive the authority.
 
+Replay request cancellation correction (2026-11-11): `asyncio.wrap_future` can
+cancel the public replay Future before application. `ReplayWorker` atomically
+claims each queued command/import or latest seek before mutation. Cancellation
+before claim skips the work; after claim the worker owns completion even if its
+async caller stops waiting. Admission, claim and shutdown detach use the same
+lock, so an import racing stop cannot be stranded behind a stopped worker.
+Shutdown fails unclaimed work with `server_shutting_down`, while already-running
+work completes; Future callbacks run outside the admission lock. Superseding a
+seek and failing pending work also claim before completion instead of racing a
+separate `done()` check against cancellation. Evidence: focused
+`test_replay_lifecycle.py` covers real worker threads, cancellation through
+asyncio, barrier-controlled admission/stop races and subsequent valid requests.
+
 ## Cross-layer rule
 
 Godot may consume snapshots, patches, and pose state and may maintain local colliders or visual particles. It must not write physics transforms, terrain heights, bucket volume, or replay cursors back to Python in the first release.

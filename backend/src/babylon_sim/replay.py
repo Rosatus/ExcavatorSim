@@ -135,7 +135,8 @@ class ReplayWorker:
         self._live_snapshot = live_snapshot
         self._clock = clock
         self._commands: queue.Queue[QueuedReplayCommand] = queue.Queue(REPLAY_COMMAND_CAPACITY)
-        self._seek_lock = threading.Lock()
+        # Admission, dequeue/claim and shutdown share one linearization point.
+        self._command_lock = threading.Lock()
         self._pending_seek: _ReplayCommand | None = None
         self._stop_event = threading.Event()
         self._wake_event = threading.Event()
@@ -149,25 +150,29 @@ class ReplayWorker:
         self._publish_live()
 
     def start(self) -> None:
-        if self._thread is not None and self._thread.is_alive():
-            return
-        self._stop_event.clear()
-        self._last_play_clock = self._clock()
-        self._thread = threading.Thread(
-            target=self._run,
-            name="babylon-sim-replay",
-            daemon=False,
-        )
-        self._thread.start()
+        with self._command_lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop_event.clear()
+            self._last_play_clock = self._clock()
+            self._thread = threading.Thread(
+                target=self._run,
+                name="babylon-sim-replay",
+                daemon=False,
+            )
+            self._thread.start()
 
     def stop(self) -> None:
-        self._stop_event.set()
+        with self._command_lock:
+            self._stop_event.set()
+            pending = self._take_pending()
+            thread = self._thread
         self._wake_event.set()
-        thread = self._thread
+        error = ReplayCommandError("server_shutting_down", "server is shutting down")
+        for command in pending:
+            self._reject(command, error)
         if thread is not None and thread is not threading.current_thread():
             thread.join(timeout=3.0)
-        error = ReplayCommandError("server_shutting_down", "server is shutting down")
-        self._fail_pending(error)
 
     def is_running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
@@ -190,8 +195,6 @@ class ReplayWorker:
             raise ReplayCommandError(
                 "invalid_playback_command", "recording_time_ns must be non-negative"
             )
-        if self._stop_event.is_set():
-            raise ReplayCommandError("server_shutting_down", "server is shutting down")
         future: Future[PlaybackApplied] = Future()
         command = _ReplayCommand(
             request_id,
@@ -200,21 +203,19 @@ class ReplayWorker:
             recording_time_ns,
             future,
         )
-        if action == "seek":
-            with self._seek_lock:
+        superseded = None
+        with self._command_lock:
+            self._require_accepting()
+            if action == "seek":
                 superseded = self._pending_seek
                 self._pending_seek = command
-            if superseded is not None and not superseded.future.done():
-                superseded.future.set_exception(
-                    ReplayCommandError("seek_superseded", "a newer seek replaced this request")
-                )
-        else:
-            try:
-                self._commands.put_nowait(command)
-            except queue.Full as exc:
-                raise ReplayCommandError(
-                    "playback_queue_full", "playback command queue is full"
-                ) from exc
+            else:
+                self._enqueue(command)
+        if superseded is not None:
+            self._reject(
+                superseded,
+                ReplayCommandError("seek_superseded", "a newer seek replaced this request"),
+            )
         self._wake_event.set()
         return future
 
@@ -223,20 +224,31 @@ class ReplayWorker:
     ) -> Future[PlaybackApplied]:
         future: Future[PlaybackApplied] = Future()
         command = _ImportCommand(request_id, expected_recording_epoch, data, future)
+        with self._command_lock:
+            self._require_accepting()
+            self._enqueue(command)
+        self._wake_event.set()
+        return future
+
+    def _require_accepting(self) -> None:
+        if self._stop_event.is_set():
+            raise ReplayCommandError("server_shutting_down", "server is shutting down")
+
+    def _enqueue(self, command: QueuedReplayCommand) -> None:
         try:
             self._commands.put_nowait(command)
         except queue.Full as exc:
             raise ReplayCommandError(
                 "playback_queue_full", "playback command queue is full"
             ) from exc
-        self._wake_event.set()
-        return future
 
     def _run(self) -> None:
         interval = 1.0 / REPLAY_VIEW_HZ
         next_view_at = self._clock()
         while not self._stop_event.is_set():
             self._drain_commands()
+            if self._stop_event.is_set():
+                break
             now = self._clock()
             if now >= next_view_at:
                 self._advance(now)
@@ -249,19 +261,37 @@ class ReplayWorker:
 
     def _drain_commands(self) -> None:
         while True:
-            try:
-                command = self._commands.get_nowait()
-            except queue.Empty:
-                break
+            with self._command_lock:
+                if self._stop_event.is_set():
+                    return
+                try:
+                    command = self._commands.get_nowait()
+                except queue.Empty:
+                    if self._pending_seek is None:
+                        return
+                    command = self._pending_seek
+                    self._pending_seek = None
+                # Cancellation wins before mutation, or the worker owns this
+                # command through completion. Running commands cannot cancel.
+                if not self._claim(command):
+                    continue
             if isinstance(command, _ImportCommand):
                 self._apply_import(command)
             else:
                 self._apply(command)
-        with self._seek_lock:
-            seek = self._pending_seek
-            self._pending_seek = None
-        if seek is not None:
-            self._apply(seek)
+
+    @staticmethod
+    def _claim(command: QueuedReplayCommand) -> bool:
+        if command.future.done() and not command.future.cancelled():
+            return False
+        return command.future.set_running_or_notify_cancel()
+
+    @classmethod
+    def _reject(cls, command: QueuedReplayCommand, error: ReplayCommandError) -> None:
+        # Claim before failing too: a done()/set_exception() pair alone races
+        # asyncio.wrap_future cancellation. Invoke callbacks outside our lock.
+        if cls._claim(command):
+            command.future.set_exception(error)
 
     def _apply(self, command: _ReplayCommand) -> None:
         try:
@@ -480,16 +510,16 @@ class ReplayWorker:
             selected_sample_sequence=view.selected_sample_sequence,
         )
 
-    def _fail_pending(self, error: ReplayCommandError) -> None:
+    def _take_pending(self) -> list[QueuedReplayCommand]:
+        """Detach unclaimed work while holding the command admission lock."""
+        pending: list[QueuedReplayCommand] = []
         while True:
             try:
                 command = self._commands.get_nowait()
             except queue.Empty:
                 break
-            if not command.future.done():
-                command.future.set_exception(error)
-        with self._seek_lock:
-            seek = self._pending_seek
+            pending.append(command)
+        if self._pending_seek is not None:
+            pending.append(self._pending_seek)
             self._pending_seek = None
-        if seek is not None and not seek.future.done():
-            seek.future.set_exception(error)
+        return pending

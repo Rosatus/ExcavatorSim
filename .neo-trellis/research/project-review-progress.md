@@ -21,6 +21,7 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `e2e3dd1` | Wheeled reverse cannot complete after braking outside its 6 cm arrival window | Six deterministic production-driver cases, including valid reverse and unchanged forward/tracked behavior |
 | `8c8f2da` | Transfer support compares each point against its own baseline and captures precise tracking offsets | New corridor baseline and existing surface-job contract tests; independent initial and follow-up review |
 | `29670e7` | FPS/quality saves retain the requested window mode and failed-save pending pair | Expanded video-settings regression and independent review |
+| `c5b75ae` | Malformed RRD epoch metadata returns invalid_rrd instead of escaping as a server error | Nine actual-file invalid cases, four existing RRD checks and HTTP recovery/non-replacement |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -133,8 +134,16 @@ rerunning unchanged file cases. Evidence: `rrd-metadata-after.log`,
 `rrd-http-after.log`, `rrd-final-review.md`.
 
 The same bounded review reproduced replay request-cancellation and shutdown
-admission defects; lifecycle repair is tracked separately. These services belong
-to the optional legacy backend profile, not the product-default gateway-only path.
+admission defects. Queued commands/imports and the latest seek now atomically
+claim their Future before mutation; a cancelled waiter cannot kill the replay
+thread. Admission/claim/shutdown detach share one lock, so stopped imports cannot
+remain queued forever. Already-running work finishes, pending work receives
+`server_shutting_down`, and completion callbacks run outside the lock. Eleven new
+barrier-controlled/threaded regressions plus four existing replay checks passed;
+the final cancellation-notification refinement reran only the 11 affected tests.
+Ruff/format and focused strict mypy pass. Evidence: `replay-fix-handoff.md`,
+`replay-fix-final.log`, `replay-fix-review.md`. These services belong to the optional
+legacy backend profile, not the product-default gateway-only path.
 
 ## Evidence location
 
