@@ -23,7 +23,8 @@ Launcher/Adapter repositories are outside this checkout's ownership.
 | `29670e7` | FPS/quality saves retain the requested window mode and failed-save pending pair | Expanded video-settings regression and independent review |
 | `c5b75ae` | Malformed RRD epoch metadata returns invalid_rrd instead of escaping as a server error | Nine actual-file invalid cases, four existing RRD checks and HTTP recovery/non-replacement |
 | `ca4cb98` | Replay cancellation and shutdown arbitrate ownership before mutation or completion | Eleven focused threaded/barrier regressions plus four existing replay checks; independent review |
-| Runtime cancellation batch (this commit) | Cancelled queued lifecycle commands cannot mutate state or terminate the simulation thread | Five new legacy/motion-only cases plus nine existing runtime checks; independent review |
+| `aca8fb1` | Cancelled queued lifecycle commands cannot mutate state or terminate the simulation thread | Five new legacy/motion-only cases plus nine existing runtime checks; independent review |
+| CAN axis recovery batch (this commit) | Recovered held primary/travel fields require individual neutral before motion or takeover | 64-case recovery regression and existing router test, both exit 0; independent root review |
 
 Each entry also updates its owning module knowledge. Independent review of the
 first six commits found no introduced high-confidence regression. The release
@@ -161,6 +162,18 @@ their original outcome. Completion callbacks remain outside the lock. Five new
 cases and nine existing runtime checks passed, with Ruff and focused strict mypy.
 Independent review found no high-confidence introduced defect. Evidence is in
 `runtime-cancellation/`; the existing bounded shutdown join is unchanged.
+
+## CAN individual-axis recovery (2026-11-11)
+
+Stale, invalid or missing primary/tracked-travel input previously became zero
+without losing source arming. Its later held recovery could reclaim control
+after a keyboard operation. Each affected field now waits for valid neutral;
+healthy axes remain independent. Ingest retains validity losses across one
+drained batch, and lifecycle/source resets clear all individual gates. The new
+64-case test and existing router regression passed with empty stderr, isolated
+APPDATA and the pinned Godot build. Independent root review found no introduced
+high-confidence defect. Evidence: `can-axis-fix-handoff.md` and
+`can-axis-fix/root-review.md`; physical controller acceptance remains pending.
 
 ## Evidence location
 

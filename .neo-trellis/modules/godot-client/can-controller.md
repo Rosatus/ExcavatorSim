@@ -21,6 +21,7 @@ Confirmed requirements: [active PRD](../../prds/active/2026-11-05-can-controller
 - Native keyboard/gamepad states are polled separately from their InputMap event definitions; CAN actions live in a separate dictionary. `action_strength`/`axis` centralize motion consumer reads; no synthetic `Input.action_press/release` is used. Menus retain native Input behavior.
 - `EquipmentCommandMapper`, `AttachmentInputMapper`, tracked/wheeled reads and HUD consume this boundary. Unit/headless legacy tests retain native Input fallback when the router is disabled.
 - Default four axes mirror existing ISO semantics. Track pedals are ignored for SY155W; wheel reads contain no CAN actions. Aux default left=tilt, right=rotate; selection switches choose boom_swing/boom_fold. Changed/missing/invalid selectors gate their auxiliary until a valid neutral sample; unsupported model/attachment functions do not fall back silently.
+- Primary and tracked-travel axes each lose their own operation eligibility when stale, invalid or missing. A recovered held field stays at zero until that field provides valid neutral; other healthy axes can continue. Receive ingestion records validity loss even when a later accepted packet in the same batch already restores the held value. Source/session/backlog/lifecycle resets also clear these per-axis gates.
 - Source auto handoff requires a prior neutral sample and fresh deflection. Inactive held inputs are disarmed rather than queued for later takeover. Active nonzero source retains control. Manual lock preserves selected source while unavailable. Pause/focus/model/attachment changes invalidate arming. Assist-menu navigation freezes auto handoff; closing the assist menu resets arming.
 - Every attachment profile activation resets arming, including a tool change that retains the same tiltrotator capability. Profile application is lifecycle-scoped, not per-frame. Assist picker navigation reads native keyboard/gamepad actions independently of movement ownership, so a CAN owner cannot block menu navigation or steer the menu with a work-equipment axis.
 - `can_input_settings.gd` is composed into the Controls page by `game_menu_layout.gd`. Source mode, global CAN deadzone, axis reversal and default aux functions persist to `user://can_controller.cfg`. A root status label shows controller/mode/arming/connection; settings show raw axis, stale/invalid and diagnostic switch state.
@@ -56,9 +57,24 @@ Do not inject CAN into global Input actions: CAN release must not release a key 
 
 Controller neutral means input zero, not zero machine velocity. Native physics/inertia remain authoritative. Aux selector level is a continuous routing choice, not a reliable event stream. This snapshot protocol cannot promise delivery of every short button press.
 
+Common misjudgment: mapping an unavailable primary axis to zero makes its next
+valid nonzero value a fresh operation. Correct behavior: unavailable is not
+neutral; preserve an individual recovery gate until valid neutral is observed,
+without stopping healthy axes. The original source-level arming alone allowed
+stale/invalid/missing-to-held recovery to reclaim control after a keyboard
+operation. Evidence: `tests/can_axis_recovery_test.gd` exercises all six primary/
+tracked-travel fields, automatic takeover, active healthy axes, manual lock,
+same-batch recovery, lifecycle resets and ignored wheeled travel.
+
 ## Evidence
 
 `tests/can_input_router_test.gd` covers neutral handoff, held-source rejection, noise, basic signs, simultaneous axes, auxiliary selection/rearming, invalid/stale/duplicate/old/new sessions, timeout/reconnect, pause recovery, wheel isolation, source lock, unrelated Input preservation, real loopback UDP and actual equipment/attachment consumers, settings construction. `pad_layer_input_test.gd`, `control_input_hud_test.gd`, and `operator_ui_test.gd` passed after integration. No physical CAN input was used.
+
+Recovery correction evidence (2026-11-11): `can_axis_recovery_test.gd` passed
+64 focused cases; `can_input_router_test.gd` also passed after the change. Both
+used the pinned Godot 4.7.2 Voxel build headlessly with isolated APPDATA and empty
+stderr. Logs: `output/review-20261111/can-axis-fix/`. This does not establish
+physical adapter timing or hardware feel.
 
 Human acceptance: two USB modes, each main axis and both travel pedals neutral/full-range/both directions; applicable model aux selectors and polarity; model/attachment changes; neutral takeover and lock; unplug/reconnect; menu/focus/resume; inspect status/control settings readability. AC-15 stays pending until observed and recorded.
 

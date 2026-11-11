@@ -30,6 +30,7 @@ var _snapshot: Dictionary = {}
 var _online := false
 var _armed := {"keyboard": false, "gamepad": false, "can": false}
 var _previous_active := {"keyboard": false, "gamepad": false, "can": false}
+var _primary_armed: Dictionary = {}
 var _states := {"keyboard": {}, "gamepad": {}, "can": {}}
 var _suspensions: Dictionary = {}
 var _focused := true
@@ -127,6 +128,7 @@ func _drain_packets(now: int, budget: int = 512) -> void:
 		_online = false
 		_armed.can = false
 		_previous_active.can = false
+		_primary_armed.clear()
 		_aux_armed = {"left_aux": false, "right_aux": false}
 		_aux_values.clear()
 		_states.can = {}
@@ -151,6 +153,7 @@ func reset_arming() -> void:
 	for source in SOURCES:
 		_armed[source] = false
 		_previous_active[source] = false
+	_primary_armed.clear()
 	_aux_armed = {"left_aux": false, "right_aux": false}
 	_aux_values.clear()
 
@@ -214,7 +217,13 @@ func ingest(payload: Variant, now_ms: int) -> bool:
 		_session = session
 		_armed.can = false
 		_previous_active.can = false
+		_primary_armed.clear()
 		_aux_armed = {"left_aux": false, "right_aux": false}
+	# Preserve a validity loss even when a later packet in the same drained
+	# batch restores a held field. Only the mapped newest neutral may rearm it.
+	for name in PAIRS:
+		if not data.axes.has(name) or data.stale.has(name) or data.get("invalid", []).has(name):
+			_primary_armed.erase(name)
 	_sequence = int(data.sequence)
 	_received_ms = now_ms
 	_snapshot = data.duplicate(true)
@@ -244,15 +253,18 @@ func tick(now_ms: int, injected_sources: Dictionary = {}) -> void:
 	if not _online or not was_online:
 		_armed.can = false
 		_previous_active.can = false
+		_primary_armed.clear()
 		if not _online:
 			_aux_armed = {"left_aux": false, "right_aux": false}
 	_states.keyboard = injected_sources.get("keyboard", _poll_native("keyboard"))
 	_states.gamepad = injected_sources.get("gamepad", _poll_native("gamepad"))
-	_states.can = _build_can_actions()
 	var suspended := is_suspended()
 	if suspended or _was_suspended != suspended:
 		reset_arming()
 	_was_suspended = suspended
+	# Apply lifecycle resets before mapping so a valid neutral on the first
+	# resumed tick can rearm both source and per-axis gates together.
+	_states.can = _build_can_actions()
 	if suspended:
 		return
 	var active: Dictionary = {}
@@ -295,6 +307,14 @@ func _build_can_actions() -> Dictionary:
 		if _model == "sy155w" and name.ends_with("travel"):
 			continue
 		var value := _can_axis(name)
+		if not signal_valid(name):
+			_primary_armed.erase(name)
+		elif is_zero_approx(value):
+			_primary_armed[name] = true
+		# Invalid-to-held is not a new operation. Keep healthy axes independent
+		# while the affected axis waits for its own valid neutral sample.
+		if not _primary_armed.get(name, false):
+			value = 0.0
 		actions[PAIRS[name][0]] = maxf(-value, 0.0)
 		actions[PAIRS[name][1]] = maxf(value, 0.0)
 	_aux_values.clear()
