@@ -17,11 +17,11 @@ $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $godotProject = Join-Path $repoRoot "godot\client"
 $godotDist = Join-Path $repoRoot "godot\dist"
-$gatewayWindows = Join-Path $repoRoot "dist\can_gateway"
-$gatewayLinux = Join-Path $godotDist "linux\can_gateway"
 $manifestTool = Join-Path $repoRoot "tools\build_manifest.py"
 $linuxPackager = Join-Path $repoRoot "tools\package_linux_release.sh"
 $stagingRoot = Join-Path $godotDist (".release-staging-" + [guid]::NewGuid().ToString("N"))
+$gatewayWindows = Join-Path $stagingRoot "gateway-windows"
+$gatewayLinux = Join-Path $stagingRoot "gateway-linux"
 . (Join-Path $PSScriptRoot "godot_voxel_toolchain.ps1")
 
 function Invoke-NativeChecked {
@@ -232,6 +232,10 @@ function Install-StagedRelease {
     foreach ($backup in $backups) {
         if (Test-Path -LiteralPath $backup.Backup) {
             if ((Get-Item -LiteralPath $backup.Backup).PSIsContainer) {
+                # Preserve recordings only after every staged artifact installed.
+                # Failed builds/installs leave the original packages untouched.
+                Move-GatewayRuntimeResidue -PackageRoot (Join-Path $backup.Backup "can_gateway") `
+                    -Platform ("release-" + (Split-Path -Leaf $backup.Target))
                 Remove-Item -LiteralPath $backup.Backup -Recurse -Force
             }
             else {
@@ -295,7 +299,7 @@ try {
 
     Write-Output "== Build Windows Gateway =="
     Invoke-NativeChecked -FilePath "python" -Name "Windows Gateway build" -Arguments @(
-        (Join-Path $repoRoot "tools\can_gateway\build_exe.py")
+        (Join-Path $repoRoot "tools\can_gateway\build_exe.py"), "--dist-dir", $gatewayWindows
     )
 
     Write-Output "== Build Linux Gateway in WSL =="
@@ -308,16 +312,22 @@ try {
     if ($wslRepoRoot.Contains("'")) {
         throw "WSL repository path contains an unsupported quote: $wslRepoRoot"
     }
+    $wslGatewayOutput = & wsl.exe wslpath -a $gatewayLinux.Replace("\", "/")
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($wslGatewayOutput)) {
+        throw "Unable to resolve the staged Linux Gateway path inside WSL"
+    }
+    $wslGatewayLinux = $wslGatewayOutput.Trim()
+    if ($wslGatewayLinux.Contains("'")) {
+        throw "WSL Gateway path contains an unsupported quote: $wslGatewayLinux"
+    }
     $linuxGatewayCommand = @"
 export PATH="`$HOME/.local/share/fnm/aliases/default/bin:`$HOME/.local/bin:`$PATH"
-cd '$wslRepoRoot/tools/can_gateway' && ./dist_linux.sh
+cd '$wslRepoRoot/tools/can_gateway' && ./dist_linux.sh --dist-dir '$wslGatewayLinux'
 "@
     Invoke-NativeChecked -FilePath "wsl.exe" -Name "Linux Gateway build" -Arguments @(
         "bash", "-lc", $linuxGatewayCommand.Replace("`r", "")
     )
 
-    Move-GatewayRuntimeResidue -PackageRoot $gatewayWindows -Platform "gateway-windows"
-    Move-GatewayRuntimeResidue -PackageRoot $gatewayLinux -Platform "gateway-linux"
     Assert-GatewayPackageLayout -PackageRoot $gatewayWindows -AllowedFiles @("gateway.exe", "build-manifest.json")
     Assert-GatewayPackageLayout -PackageRoot $gatewayLinux -AllowedFiles @(
         "gateway", "can0-setup-helper", "install_can0_helper.sh",

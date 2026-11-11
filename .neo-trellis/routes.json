@@ -2,6 +2,22 @@
   "version": 1,
   "routes": [
     {
+      "paths": [
+        "tools/build_release_dist.ps1",
+        "tools/build_gateway_dist.ps1",
+        "tools/build_manifest.py",
+        "tools/godot_voxel_toolchain.py",
+        "tools/godot_voxel_toolchain.ps1",
+        "tools/godot_voxel_toolchain.json",
+        "tools/package_linux_release.sh",
+        "tools/tests/test_build_release_dist.py",
+        "tools/tests/test_build_gateway_dist.py",
+        "tools/tests/test_godot_voxel_toolchain.py",
+        "docs/release-candidate.md"
+      ],
+      "knowledge": [".neo-trellis/modules/release-tooling.md"]
+    },
+    {
       "paths": ["docs/launcher-integration.md"],
       "knowledge": [".neo-trellis/modules/external-can-tools.md"]
     },

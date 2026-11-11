@@ -64,15 +64,22 @@ Windows and Linux packages once from the repository root:
 When only the standalone Gateway packages need to be refreshed, use
 `tools/build_gateway_dist.ps1` instead. It builds the Web bundle once, reuses it
 for both PyInstaller targets, runs packaged smoke checks, writes clean/dirty
-source manifests, and atomically replaces only `dist/can_gateway` and
-`dist/can_gateway_linux`; it never rewrites `godot/dist`.
+source manifests, and replaces `dist/can_gateway` and
+`godot/dist/linux/can_gateway` through its staged installation. The Linux target
+is the Gateway inside the existing Linux release; this command does not export
+the game or rebuild the full Linux archive.
 
-The builder rebuilds both Gateway targets, creates an isolated copy of the
-Godot project, injects the pinned Windows/Linux custom release-template paths
+The full release builder rebuilds both Gateway targets inside its private staging
+directory, creates an isolated copy of the Godot project, and injects the pinned
+Windows/Linux custom release-template paths
 only into that copy, exports both presets into a staging directory, places the
 platform Gateway beside the corresponding Godot executable, stages notices,
-and only then replaces `godot/dist/windows` and `godot/dist/linux`. The tracked
-`export_presets.cfg` therefore keeps both debug templates and release templates
+and only then replaces `godot/dist/windows`, `godot/dist/linux`, and the Linux
+archive as one installation with rollback. Gateway builders receive explicit
+staging output paths: a later failed game export must not overwrite a previous
+Gateway binary, calibration, recording or manifest. The standalone Windows
+Gateway output under `dist/can_gateway` is not changed by the full release build.
+The tracked `export_presets.cfg` therefore keeps both debug templates and release templates
 empty. Each platform package and each standalone Gateway package contains
 `build-manifest.json`. The Godot package sidecars additionally record the
 verified editor/template version, upstream release, engine commit, and input
@@ -82,8 +89,12 @@ manifest itself. A formal release should be built from a clean tree; a dirty
 development build remains usable but is labelled `git_tree_dirty: true`.
 Distribute Linux as `godot/dist/ExcavatorSim-linux-x86_64.tar.gz`; the archive
 normalizes executable and data-file POSIX modes. Runtime `output/` residue found
-in an old Gateway package is preserved under `output/release-build-residue` and
-is never copied into the new release.
+in an old Gateway package is preserved from the install backups under
+`output/release-build-residue` after installation succeeds, and is never copied
+into the new release. A failed build or installation leaves those recordings in
+the restored original package. `tools/tests/test_build_release_dist.py` exercises
+export failure, installation rollback and success with temporary package trees
+and stubbed native builders; it does not establish real export/runtime validity.
 
 The Terrain3D release runner keeps the production entry scene unchanged. It
 exports an isolated Windows smoke entry, proves native-default/material and

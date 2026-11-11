@@ -12,6 +12,7 @@ the code scopes below. Verify implementation facts against current code.
 | [Godot client](modules/godot-client/index.md) | godot/client/, docs/godot-integration.md | Client implementation and integration contracts |
 | [CAN gateway](modules/can-gateway.md) | tools/can_gateway/ | CAN projection and per-model calibration migration |
 | [External CAN tools](modules/external-can-tools.md) | docs/launcher-integration.md | Launcher/Adapter repository navigation and local integration boundary |
+| [Release tooling](modules/release-tooling.md) | tools/build_release_dist.ps1, tools/build_gateway_dist.ps1, tools/build_manifest.py, tools/godot_voxel_toolchain.*, tools/package_linux_release.sh, related tools/tests/, docs/release-candidate.md | Pinned toolchain, isolated builds, staged installation and release manifests |
 
 External repositories are outside this project's ownership: `C:/code/launcher`,
 its independent `tools/can_adapter`. The retired `tools/can_replay` directory remains only because physical deletion was blocked; it is not a runtime dependency. Start with the external
