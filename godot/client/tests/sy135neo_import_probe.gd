@@ -4,7 +4,7 @@ const MotionProtocolScript = preload("res://scripts/motion_protocol.gd")
 
 const ASSET_PATH := "res://assets/visual/SY135-NEO_excavator_godot.glb"
 const FIXTURE_PATH := "res://tests/fixtures/sy135neo_frame_parity_cases.json"
-const EXPECTED_SHA256 := "0918b2206a41f1bf7823a4bf2a6e7e1a3b8b5808e71ccb75d4fb9ec7b0c7e041"
+const EXPECTED_SHA256 := "40f3da6de4204334f1d16f3828c4356e658adfcabd8489fb2f9ef2b3ffa9deeb"
 const FRAME_NAMES := [
 	"base_link",
 	"upper_structure_link",

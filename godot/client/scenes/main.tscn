@@ -33,7 +33,6 @@
 [ext_resource type="PackedScene" path="res://scenes/control_input_hud.tscn" id="20_control_hud"]
 [ext_resource type="Script" uid="uid://bd60adgsxty22" path="res://scripts/voxel_work_zone.gd" id="21_voxel_work_zone"]
 [ext_resource type="Script" uid="uid://ctpstsp0cduf6" path="res://scripts/voxel_work_zone_boundary.gd" id="22_voxel_boundary"]
-[ext_resource type="PackedScene" uid="uid://70u0t7ch254e" path="res://assets/visual/SY135_excavator_godot.glb" id="26_j8jky"]
 [ext_resource type="PackedScene" uid="uid://bb3vcuppq3r8t" path="res://assets/visual/SY135-NEO_excavator_godot.glb" id="27_kmb1v"]
 [ext_resource type="PackedScene" uid="uid://wr3mys4indqd" path="res://assets/visual/GB12_S50_Bucket.glb" id="28_pibwh"]
 [ext_resource type="PackedScene" uid="uid://2k7m5avjycbj" path="res://assets/visual/XTR13_Tiltrotator_Animated.glb" id="29_c6pm6"]
@@ -277,9 +276,6 @@ controller_enabled = true
 
 [node name="SY205Excavator" parent="ChassisMotionRoot/PresentationRoot" unique_id=202503536 instance=ExtResource("1_sy205")]
 
-[node name="SY135" parent="ChassisMotionRoot/PresentationRoot" unique_id=1094174570 instance=ExtResource("26_j8jky")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -6.531704)
-
 [node name="SY135-NEO_excavator_godot" parent="ChassisMotionRoot/PresentationRoot" unique_id=758467489 instance=ExtResource("27_kmb1v")]
 transform = Transform3D(0.01730697, 0, 0.9998502, 0, 1, 0, -0.9998502, 0, 0.01730697, -5.613986, 0, 0)
 
@@ -291,7 +287,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.891221, 0.87557584, 0)
 
 [node name="MotionClient" type="Node" parent="." unique_id=358783374]
 script = ExtResource("2_motion_client")
-desired_model_id = "sy135neo"
+desired_model_id = "sy135"
 lifecycle_input_enabled = false
 
 [node name="ProductSession" type="Node" parent="." unique_id=498572130]

@@ -241,6 +241,25 @@ Do not replace NEO visual origins with SY135 physics anchors: their mesh
 assembly coordinates differ. Evidence: removal of 60fc6d6's visual override
 and sy135neo_switch_smoke.gd checks against the visual manifest across poses.
 
+### NEO bucket tooth appearance (2026-11-16)
+
+Confirmed scope: appearance only. The NEO bucket now has four tapered slots,
+forming five teeth within the original cutting-edge envelope. In Blender bucket
+local coordinates, slot centers are X = +/-0.1025 and +/-0.3075 m; roots start
+at Y = 1.052636 m, 0.16 m behind the original tip; each root is 0.048 m wide,
+with 0.012 m chamfer transitions and a mouth widening toward 0.11 m at the tip.
+Blender local (X,Y,Z) maps to GLB (X,Z,-Y).
+
+Observed: only mesh `bucket` was replaced by grafting its new accessors and
+buffer views into the original GLB. Original nodes, transforms, materials,
+other meshes and their buffer bytes remain unchanged. Keep REF_BUCKET_TIP,
+soil cutting/cavity contracts, physics rig and bucket fill geometry unchanged;
+only source hashes in the manifest, fill profile, parity fixture and catalog
+were refreshed. Original GLB SHA256:
+`0918b2206a41f1bf7823a4bf2a6e7e1a3b8b5808e71ccb75d4fb9ec7b0c7e041`.
+The 2026-11-16 focused import probe passed (12 nodes, 5 meshes, 11 surfaces,
+6 poses). In-game aesthetic acceptance remains human-owned.
+
 ### Automatic local-axis work (observed, 2026-10-22)
 
 `SurfaceJobExecutor` now owns bounded local-axis commands while active:

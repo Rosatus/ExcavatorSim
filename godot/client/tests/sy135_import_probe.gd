@@ -2,7 +2,7 @@ extends SceneTree
 
 const MotionProtocolScript = preload("res://scripts/motion_protocol.gd")
 
-const ASSET_PATH := "res://assets/visual/SY135_excavator_godot.glb"
+const ASSET_PATH := "res://assets/visual/archive/sy135-original/SY135_excavator_godot.glb"
 const FIXTURE_PATH := "res://tests/fixtures/sy135_frame_parity_cases.json"
 const EXPECTED_SHA256 := "8e0f478b265bb0f32f7736a0e388f5bb812b7f36c143edeb1553ff86d2d960c9"
 const FRAME_NAMES := [

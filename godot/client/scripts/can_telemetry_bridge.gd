@@ -172,7 +172,7 @@ func _physics_process(delta: float) -> void:
 	# deadlines must keep advancing during demo startup and map replacement.
 	if _externally_managed and OS.get_environment("EXCAVATOR_LAUNCHER_MODE") == "demo":
 		var product := get_tree().root.find_child("ProductSession", true, false)
-		if product == null or product.get("active_model_id") != OS.get_environment("EXCAVATOR_DEMO_MODEL"):
+		if product == null or product.get("active_model_id") != OS.get_environment("EXCAVATOR_DEMO_MODEL").replace("sy135neo", "sy135"):
 			_accum = 0.0
 			return
 	_accum += delta

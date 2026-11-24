@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://70u0t7ch254e"
-path="res://.godot/imported/SY135_excavator_godot.glb-c03c842c8616fd1b535296ecc926831b.scn"
+path="res://.godot/imported/SY135_excavator_godot.glb-1145a5f63e7ba1530a8ae0e5a00d2aff.scn"
 
 [deps]
 
-source_file="res://assets/visual/SY135_excavator_godot.glb"
-dest_files=["res://.godot/imported/SY135_excavator_godot.glb-c03c842c8616fd1b535296ecc926831b.scn"]
+source_file="res://assets/visual/archive/sy135-original/SY135_excavator_godot.glb"
+dest_files=["res://.godot/imported/SY135_excavator_godot.glb-1145a5f63e7ba1530a8ae0e5a00d2aff.scn"]
 
 [params]
 

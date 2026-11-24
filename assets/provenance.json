@@ -65,7 +65,7 @@
     },
     {
       "source_path": "E:/projects/blender/Excavator/SY135/export/godot/SY135_excavator_godot.glb",
-      "destination_path": "godot/client/assets/visual/SY135_excavator_godot.glb",
+      "destination_path": "godot/client/assets/visual/archive/sy135-original/SY135_excavator_godot.glb",
       "byte_size": 5613436,
       "sha256": "8e0f478b265bb0f32f7736a0e388f5bb812b7f36c143edeb1553ff86d2d960c9",
       "hash_mode": "raw",

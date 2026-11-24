@@ -1711,16 +1711,9 @@ func is_test_graphics_enabled_for_test() -> bool:
 
 func _configure_model_selector() -> void:
 	_model_selector.clear()
-	_model_selector.add_item(UIStrings.model_name("sy205"))
-	_model_selector.set_item_metadata(0, "sy205")
-	_model_selector.add_item(UIStrings.model_name("sy135"))
-	_model_selector.set_item_metadata(1, "sy135")
-	_model_selector.add_item(UIStrings.model_name("sy135neo"))
-	_model_selector.set_item_metadata(2, "sy135neo")
-	_model_selector.add_item(UIStrings.model_name("sy80u"))
-	_model_selector.set_item_metadata(3, "sy80u")
-	_model_selector.add_item(UIStrings.model_name("sy155w"))
-	_model_selector.set_item_metadata(4, "sy155w")
+	for model_id in ["sy205", "sy135", "sy80u", "sy155w"]:
+		_model_selector.add_item(UIStrings.model_name(model_id))
+		_model_selector.set_item_metadata(_model_selector.item_count - 1, model_id)
 	_model_selector.tooltip_text = "Choose an excavator model. Switching starts a fresh work session."
 	if not OS.get_environment("EXCAVATOR_LAUNCHER_SESSION").is_empty() and not OS.get_environment("EXCAVATOR_DEMO_MODEL").is_empty():
 		_model_selector.disabled = true

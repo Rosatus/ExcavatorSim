@@ -6,8 +6,8 @@
     "path": "E:/projects/blender/Excavator/SY135-Neo/excavator_assembled_pivots.blend",
     "filename": "SY135_excavator_godot.glb",
     "copied_on": "2026-09-17",
-    "byte_size": 365064,
-    "sha256": "0918b2206a41f1bf7823a4bf2a6e7e1a3b8b5808e71ccb75d4fb9ec7b0c7e041",
+    "byte_size": 376160,
+    "sha256": "40f3da6de4204334f1d16f3828c4356e658adfcabd8489fb2f9ef2b3ffa9deeb",
     "format": "glTF 2.0 binary",
     "generator": "Khronos glTF Blender I/O v5.2.39 (assembled-pivots placement)"
   },

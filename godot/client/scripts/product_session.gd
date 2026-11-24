@@ -153,7 +153,11 @@ func request_earthwork_roughness(enabled: bool) -> bool:
 
 
 func request_model_switch(model_id: String) -> bool:
+	if model_id == "sy135neo":
+		model_id = "sy135"
 	var demo_model := OS.get_environment("EXCAVATOR_DEMO_MODEL")
+	if demo_model == "sy135neo":
+		demo_model = "sy135"
 	if not OS.get_environment("EXCAVATOR_LAUNCHER_SESSION").is_empty() and not demo_model.is_empty() and model_id != demo_model:
 		return false
 	if not MODEL_IDS.has(model_id):
