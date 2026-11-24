@@ -185,11 +185,6 @@ func set_guidance_enabled(enabled: bool) -> void:
 		_last_status_ms = -1
 		_instance_id = ""
 		_set_unavailable("等待网关数据")
-	elif _bridge != null and not _bridge.is_gateway_online():
-		# Enabling guidance does not enable CAN recording or ICT frame output.
-		# The bridge already streams telemetry independently of those features.
-		if DisplayServer.get_name() != "headless" and String(_bridge.get_gateway_lifecycle_state()) == "idle":
-			_bridge.spawn_gateway()
 
 
 func _process(delta: float) -> void:

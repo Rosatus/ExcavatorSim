@@ -27,7 +27,6 @@ func _init() -> void:
 func _run() -> void:
 	root.get_node("CanTelemetryBridge").set_physics_process(false)
 	var bridge := BridgeProbe.new()
-	bridge.auto_spawn = false
 	root.add_child(bridge)
 	bridge.set_physics_process(false)
 	bridge._externally_managed = true
@@ -35,7 +34,6 @@ func _run() -> void:
 	bridge._ack = PacketPeerUDP.new()
 	_check(bridge._ack.bind(0, "127.0.0.1") == OK, "test ACK socket binds")
 	bridge._ack_bound = true
-	bridge._ack_port_bound = bridge._ack.get_local_port()
 	bridge._last_heartbeat_ms = Time.get_ticks_msec()
 	bridge._ict_pending_seq = 7
 	bridge._ict_requested = true
@@ -45,7 +43,7 @@ func _run() -> void:
 	var sender := PacketPeerUDP.new()
 	_check(sender.bind(0, "127.0.0.1") == OK, "test Gateway binds source endpoint")
 	bridge.remote_port = sender.get_local_port()
-	sender.set_dest_address("127.0.0.1", bridge._ack_port_bound)
+	sender.set_dest_address("127.0.0.1", bridge._ack.get_local_port())
 	var heartbeat := PackedByteArray()
 	heartbeat.resize(16)
 	heartbeat.encode_u32(0, bridge.HEARTBEAT_MAGIC)
@@ -88,7 +86,7 @@ func _run() -> void:
 	bridge._externally_managed = false
 	var before_direct := bridge.telemetry_attempts
 	bridge._physics_process(0.1)
-	_check(bridge.telemetry_attempts > before_direct, "paused standalone continues telemetry")
+	_check(bridge.telemetry_attempts == before_direct, "standalone leaves Gateway telemetry idle")
 	bridge._externally_managed = true
 	OS.set_environment("EXCAVATOR_LAUNCHER_MODE", "demo")
 	var before_missing := bridge.telemetry_attempts

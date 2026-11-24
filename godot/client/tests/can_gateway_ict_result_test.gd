@@ -19,6 +19,11 @@ func _run() -> void:
 		return
 
 	# This test isolates legacy CTNR handling; scoped transport has its own suite.
+	var sink := PacketPeerUDP.new()
+	sink.bind(0, "127.0.0.1")
+	bridge.remote_port = sink.get_local_port()
+	bridge._externally_managed = true
+	bridge.set_physics_process(false)
 	bridge._producer_session.observe_capability(false)
 	bridge.set_ict_pending_for_test(7)
 	bridge.handle_ict_result_for_test(_result_packet(8, 0, "late"))

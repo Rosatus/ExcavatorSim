@@ -17,14 +17,6 @@ class BridgeProbe extends "res://scripts/can_telemetry_bridge.gd":
 		return PackedByteArray([1, 2, 3])
 
 
-class ExitOwnershipProbe extends "res://scripts/can_telemetry_bridge.gd":
-	var killed_pids: Array[int] = []
-	func _ready() -> void:
-		pass
-	func _kill_gateway_tree(pid: int) -> void:
-		killed_pids.append(pid)
-
-
 func _init() -> void:
 	call_deferred("_run")
 
@@ -90,7 +82,6 @@ func _ict(seq: int) -> PackedByteArray:
 func _run() -> void:
 	root.get_node("CanTelemetryBridge").set_physics_process(false)
 	bridge = BridgeProbe.new()
-	bridge.auto_spawn = false
 	root.add_child(bridge)
 	bridge.set_physics_process(false)
 	bridge._externally_managed = true
@@ -216,56 +207,7 @@ func _run() -> void:
 	while server.get_available_packet_count() > 0:
 		exit_packets.append(server.get_packet())
 	_check(exit_packets == [_wrapped(PackedByteArray(), final_token, 3)], "managed exit releases without shutdown")
-	bridge = BridgeProbe.new()
-	bridge.auto_spawn = false
-	root.add_child(bridge)
-	bridge.set_physics_process(false)
-	bridge._externally_managed = false
-	bridge._gateway_detached = true
-	bridge.remote_port = server.get_local_port()
-	bridge._producer_session.mode = "scoped"
-	bridge._producer_session.token = final_token.hex_decode()
-	bridge._ensure_udp()
-	bridge._udp.put_packet(_wrapped(PackedByteArray(), final_token, 2))
-	await process_frame
-	var direct_port := 0
-	while server.get_available_packet_count() > 0:
-		server.get_packet()
-		direct_port = server.get_packet_port()
-	var direct_shutdown := _wrapped(bridge._build_control_packet(3, 1), final_token)
-	bridge.free()
-	await process_frame
-	_check(server.get_available_packet_count() == 1, "direct exit emits one scoped shutdown")
-	if server.get_available_packet_count() > 0:
-		_check(server.get_packet() == direct_shutdown and server.get_packet_port() == direct_port,
-			"direct exit shutdown retains registered source peer")
 	server.close()
-	for pending_mode in ["unknown", "registering"]:
-		var pending := ExitOwnershipProbe.new()
-		root.add_child(pending)
-		pending.set_physics_process(false)
-		pending._externally_managed = false
-		pending._gateway_pid = 12345
-		pending._producer_session.mode = pending_mode
-		root.remove_child(pending)
-		_check(pending.killed_pids == [12345], "unnegotiated exit retires exact owned child")
-		pending.free()
-	var managed := ExitOwnershipProbe.new()
-	root.add_child(managed)
-	managed.set_physics_process(false)
-	managed._externally_managed = true
-	managed._gateway_pid = 12345
-	root.remove_child(managed)
-	_check(managed.killed_pids.is_empty(), "managed exit never kills an external child")
-	managed.free()
-	var detached := ExitOwnershipProbe.new()
-	root.add_child(detached)
-	detached.set_physics_process(false)
-	detached._externally_managed = false
-	detached._gateway_detached = true
-	root.remove_child(detached)
-	_check(detached.killed_pids.is_empty(), "unnegotiated detached exit cannot kill unknown owner")
-	detached.free()
 	var legacy := Session.new()
 	legacy.observe_capability(false)
 	_check(legacy.ready() and legacy.mode == "legacy", "old Gateway has explicit legacy compatibility")

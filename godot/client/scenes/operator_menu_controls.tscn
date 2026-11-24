@@ -194,7 +194,7 @@ toggle_mode = true
 [node name="GatewayRestartButton" type="Button" parent="StatusPanel/Margin/VBox/Tools"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "启动 Gateway"
+text = "请求 Launcher 重启 Gateway"
 disabled = true
 
 [node name="PC001HandshakeStatus" type="HBoxContainer" parent="StatusPanel/Margin/VBox/Tools"]
@@ -253,16 +253,6 @@ text = "Input ACK: —"
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
 text = "CAN Gateway: offline"
-
-[node name="GatewayHost" type="LineEdit" parent="StatusPanel/Margin/VBox/AdvancedPanel"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-placeholder_text = "Gateway TCP 监听地址，默认 0.0.0.0"
-
-[node name="GatewayPort" type="LineEdit" parent="StatusPanel/Margin/VBox/AdvancedPanel"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 12
-placeholder_text = "Gateway TCP 端口，默认 5678"
 
 [node name="UnlimitedBucketCapacity" type="CheckButton" parent="StatusPanel/Margin/VBox/AdvancedPanel"]
 layout_mode = 2

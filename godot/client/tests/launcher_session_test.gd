@@ -22,8 +22,7 @@ func _run() -> void:
 	bridge.set("_externally_managed", true)
 	bridge.set("_external_gateway_enabled", true)
 	var before := int(bridge.get_control_sequence_for_test())
-	_check(not bridge.spawn_gateway(), "external mode refuses spawn")
-	_check(int(bridge.get_gateway_pid_for_test()) == -1, "no owned child")
+	_check(not bridge.has_method("spawn_gateway"), "game has no Gateway spawn entry point")
 	_check(int(bridge._send_control(3)) == -1, "external shutdown suppressed")
 	_check(int(bridge.get_control_sequence_for_test()) == before, "no destructive control sent")
 	bridge.set("_last_heartbeat_ms", Time.get_ticks_msec())
@@ -72,7 +71,9 @@ func _run() -> void:
 	OS.set_environment("EXCAVATOR_DEMO_MODEL", "sy135")
 	_check(not launcher.get_status_snapshot().ready, "demo rejects a different initialized model")
 	OS.set_environment("EXCAVATOR_DEMO_MODEL", "sy135neo")
-	_check(launcher.get_status_snapshot().ready, "demo accepts exactly selected model")
+	product.state.active_model_id = "sy135"
+	presentation.active_model = "sy135"
+	_check(launcher.get_status_snapshot().ready, "demo accepts the SY135 runtime for the NEO alias")
 	var locked_product = load("res://scripts/product_session.gd").new()
 	_check(not locked_product.request_model_switch("sy135"), "demo model switch is blocked before mutation")
 	locked_product.free()

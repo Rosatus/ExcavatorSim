@@ -1,15 +1,12 @@
 extends SceneTree
-## E2E for the CAN gateway supervision flow: autoload spawns python gateway,
-## heartbeat flips status ONLINE, recording writes CSV rows, stop closes it.
-## Skips gracefully when python is unavailable.
+## The fixture owns the Gateway process. The game uses only the telemetry protocol.
 
 const MAIN_SCENE := "res://scenes/main.tscn"
-const OUTPUT_DIR := "res://../../output/can_gateway"
+var output_dir := "user://gateway-e2e-%s" % OS.get_process_id()
 const SETTLE_FRAMES := 30
 const TEST_GATEWAY_PORT := 39764
 const TEST_ACK_PORT := 39765
 const TEST_ICT_PORT := 39774
-const TEST_ICT_RESTART_PORT := 39775
 const TEST_WEB_PORT := 39777
 
 
@@ -30,75 +27,15 @@ func _run() -> void:
 		print("FAIL: CanTelemetryBridge autoload missing")
 		quit(1)
 		return
-	var gateway_python := ProjectSettings.globalize_path(
-		"res://../../.pixi/envs/gateway/python.exe"
-	)
-	if OS.get_name() == "Windows" and FileAccess.file_exists(gateway_python):
-		var dev_script := ProjectSettings.globalize_path("res://../../tools/can_gateway/gateway.py").simplify_path()
-		_check(bridge.call("_resolve_gateway_python", dev_script) == gateway_python.simplify_path(),
-			"default development launcher resolves the gateway Pixi interpreter")
-		bridge.python_command = gateway_python
-		_check(bridge.call("_resolve_gateway_python", dev_script) == gateway_python,
-			"explicit gateway interpreter override is preserved")
-	# Avoid colliding with a running packaged product on the production ports.
+	var gateway_python := "python"
+	var pixi := ProjectSettings.globalize_path("res://../../.pixi/envs/gateway/").path_join(
+		"python.exe" if OS.get_name() == "Windows" else "bin/python")
+	if FileAccess.file_exists(pixi):
+		gateway_python = pixi
+	bridge._externally_managed = true
 	bridge.remote_port = TEST_GATEWAY_PORT
-	var existing_ack := bridge.get("_ack") as PacketPeerUDP
-	if existing_ack != null:
-		existing_ack.close()
-	bridge.set("_ack_bound", false)
 	bridge.ack_port = TEST_ACK_PORT
 	bridge.web_port = TEST_WEB_PORT
-	_check(bool(bridge.call("_ensure_ack_bound")),
-		"headless E2E binds the isolated gateway heartbeat port")
-	var default_endpoint := bridge.get_desired_tcp_endpoint_for_test() as Dictionary
-	_check(not bridge.set_tcp_endpoint("not a listener", "5678")
-		and bridge.get_desired_tcp_endpoint_for_test() == default_endpoint,
-		"invalid Gateway TCP host does not mutate the running endpoint")
-	_check(bridge.set_tcp_endpoint("127.0.0.1", str(TEST_ICT_PORT)),
-		"test ICT endpoint is valid")
-	var gateway_command: PackedStringArray = bridge.call("_resolve_gateway_command")
-	_check(
-		gateway_command.has("--compat-profile")
-		and gateway_command.has("builtin:qml-sy135-ground-truth"),
-		"gateway command carries the QML compatibility profile"
-	)
-	var linux_arguments: PackedStringArray = bridge.call(
-		"_gateway_arguments_for_platform", "Linux"
-	)
-	var windows_arguments: PackedStringArray = bridge.call(
-		"_gateway_arguments_for_platform", "Windows"
-	)
-	_check(
-		linux_arguments.has("--mode") and linux_arguments.has("godot-managed"),
-		"gateway command selects explicit Godot-managed mode"
-	)
-	_check(
-		linux_arguments.has("--web-port")
-		and linux_arguments.has(str(TEST_WEB_PORT)),
-		"gateway command carries the isolated Web console port"
-	)
-	_check(
-		linux_arguments.has("--sink") and linux_arguments.has("tcp")
-		and linux_arguments.has("--tcp-host")
-		and linux_arguments.has("127.0.0.1")
-		and linux_arguments.has("--tcp-port")
-		and linux_arguments.has(str(TEST_ICT_PORT))
-		and not linux_arguments.has("socketcan")
-		and not linux_arguments.has("--interface"),
-		"Linux gateway command defaults to the shared PC001 TCP endpoint"
-	)
-	_check(
-		windows_arguments.has("--sink") and windows_arguments.has("tcp")
-		and windows_arguments.has("--tcp-host")
-		and windows_arguments.has("127.0.0.1")
-		and windows_arguments.has("--tcp-port")
-		and windows_arguments.has(str(TEST_ICT_PORT)),
-		"Windows gateway command defaults to the shared PC001 TCP endpoint"
-	)
-	if OS.get_name() == "Windows":
-		_check(gateway_command.has("--sink") and gateway_command.has("tcp")
-			and gateway_command.has("--tcp-port") and gateway_command.has(str(TEST_ICT_PORT)),
-			"development gateway command carries PC001 TCP endpoint")
 	var packed := load(MAIN_SCENE) as PackedScene
 	var scene := packed.instantiate()
 	root.add_child(scene)
@@ -114,19 +51,26 @@ func _run() -> void:
 	for i in 8:
 		await physics_frame
 
-	# A stale gateway from an earlier run may hold the port; force a fresh spawn.
+	var pid := OS.create_process(gateway_python, [
+		ProjectSettings.globalize_path("res://../../tools/can_gateway/gateway.py"),
+		"--host", "127.0.0.1", "--port", str(TEST_GATEWAY_PORT), "--ack-port", str(TEST_ACK_PORT),
+		"--web-port", str(TEST_WEB_PORT), "--sink", "tcp", "--tcp-host", "127.0.0.1",
+		"--tcp-port", str(TEST_ICT_PORT), "--out", ProjectSettings.globalize_path(output_dir),
+		"--model", "sy135", "--mode", "godot-managed"])
 	var online := false
-	for attempt in 3:
+	for i in 60:
+		await create_timer(0.1).timeout
+		if pid <= 0 or not OS.is_process_running(pid):
+			break
 		if bridge.is_gateway_online():
 			online = true
 			break
-		_send_shutdown_probe()
-		bridge.respawn_gateway()
-		for i in 4:
-			await create_timer(0.7).timeout
-			if bridge.is_gateway_online():
-				online = true
-				break
+	if not online:
+		if pid > 0 and OS.is_process_running(pid):
+			OS.kill(pid)
+		push_error("Test Gateway failed to start")
+		quit(1)
+		return
 	_check(online, "gateway reaches ONLINE via heartbeat")
 
 	_wipe_output_dir()
@@ -173,46 +117,20 @@ func _run() -> void:
 	# Platform flag: a Windows-spawned gateway must not report linux.
 	_check(bridge.is_linux_gateway() == (OS.get_name() != "Windows"),
 		"platform bit matches host OS expectation")
-	# ICT command path: unchanged endpoint reuses the process; changed endpoint
-	# replaces it and only marks active after the new heartbeat.
 	bridge.set_ict_connected(false)
 	_check(bridge.is_ict_active() == false, "ICT stop no-op when inactive")
-	var original_pid := int(bridge.get_gateway_pid_for_test())
 	bridge.set_ict_connected(true)
 	_check(not bridge.is_ict_active() and bridge.is_ict_connecting(),
 		"ICT connect remains pending until Gateway result")
 	_check(await _wait_ict_active(bridge, true),
 		"matching Gateway result marks ICT active")
-	bridge.set_ict_connected(false)
-	_check(bridge.set_tcp_endpoint("127.0.0.1", str(TEST_ICT_PORT)),
-		"same ICT endpoint remains valid")
-	bridge.set_ict_connected(true)
-	_check(int(bridge.get_gateway_pid_for_test()) == original_pid,
-		"same ICT endpoint does not restart gateway")
-	bridge.set_ict_connected(false)
-	_check(bridge.set_tcp_endpoint("127.0.0.1", str(TEST_ICT_RESTART_PORT)),
-		"replacement ICT endpoint is valid")
-	bridge.set_ict_connected(true)
-	var restarted := false
-	for i in 80:
-		await create_timer(0.1).timeout
-		if bridge.is_gateway_online() and bridge.is_ict_active() \
-				and int(bridge.get_gateway_pid_for_test()) != original_pid:
-			restarted = true
-			break
-	_check(restarted, "changed ICT endpoint restarts gateway and waits for fresh heartbeat")
-	var spawned_endpoint := bridge.get_spawned_tcp_endpoint_for_test() as Dictionary
-	_check(String(spawned_endpoint.get("host", "")) == "127.0.0.1"
-		and int(spawned_endpoint.get("port", -1)) == TEST_ICT_RESTART_PORT,
-		"replacement gateway records the requested ICT endpoint")
 	if OS.get_name() == "Windows":
-		var ict_client: StreamPeerTCP = await _connect_pc001(TEST_ICT_RESTART_PORT)
+		var ict_client: StreamPeerTCP = await _connect_pc001(TEST_ICT_PORT)
 		_check(ict_client != null,
 			"replacement PC001 listener accepts the unchanged relay handshake")
 		if ict_client != null:
 			_check(await _wait_ict_handshake(bridge, true),
 				"accepted PC001 socket reaches the Godot heartbeat state")
-			var skin_switch_pid := int(bridge.get_gateway_pid_for_test())
 			for skin in ["sy135neo", "sy135"]:
 				_check(session.request_model_switch(skin), "switch skin to %s" % skin)
 				await physics_frame
@@ -232,7 +150,7 @@ func _run() -> void:
 					and ict_client.get_available_bytes() > 0,
 					"%s continues CAN output on the original PC001 socket" % skin)
 				_check(bridge.is_ict_handshake_connected() and bridge.is_ict_active()
-					and int(bridge.get_gateway_pid_for_test()) == skin_switch_pid,
+					and OS.is_process_running(pid),
 					"%s preserves PC001 handshake and gateway process" % skin)
 			await process_frame
 			var ict_status_label := (scene.get_node("OperatorUI") as MotionOperatorUI).get_control_for_test("ict_label") as Label
@@ -261,32 +179,19 @@ func _run() -> void:
 			)
 			bridge.set_ict_connected(true)
 			var replacement_client: StreamPeerTCP = await _connect_pc001(
-				TEST_ICT_RESTART_PORT
+				TEST_ICT_PORT
 			)
 			var replacement_handshake := false
 			if replacement_client != null:
 				replacement_handshake = await _wait_ict_handshake(bridge, true)
 			_check(replacement_client != null and replacement_handshake,
 				"a replacement PC001 socket restores the handshake state")
-			var handshaken_pid := int(bridge.get_gateway_pid_for_test())
-			bridge.respawn_gateway()
-			_check(not bridge.is_ict_handshake_connected(),
-				"gateway restart clears the handshake state immediately")
 			if replacement_client != null:
 				replacement_client.disconnect_from_host()
-			var restart_recovered := false
-			for i in 80:
-				await create_timer(0.1).timeout
-				if (
-					bridge.is_gateway_online()
-					and int(bridge.get_gateway_pid_for_test()) != handshaken_pid
-				):
-					restart_recovered = true
-					break
-			_check(restart_recovered,
-				"gateway restart recovers before the E2E test exits")
 	bridge.set_ict_connected(false)
 
+	if OS.is_process_running(pid):
+		OS.kill(pid)
 	session.request_reset()
 	scene.queue_free()
 	await process_frame
@@ -308,26 +213,12 @@ func _check(condition: bool, label: String) -> void:
 		print("FAIL: %s" % label)
 
 
-func _send_shutdown_probe() -> void:
-	var peer := PacketPeerUDP.new()
-	peer.set_dest_address("127.0.0.1", TEST_GATEWAY_PORT)
-	var buffer := StreamPeerBuffer.new()
-	buffer.big_endian = false
-	buffer.put_32(0x43544E43)
-	buffer.put_8(1)
-	buffer.put_8(3)
-	buffer.put_16(0)
-	buffer.put_32(0)
-	peer.put_packet(buffer.data_array)
-	peer.close()
-
-
 func _python_available() -> bool:
 	return OS.execute("python", ["--version"], [], true) == 0
 
 
 func _wipe_output_dir() -> void:
-	var dir := DirAccess.open(ProjectSettings.globalize_path(OUTPUT_DIR).simplify_path())
+	var dir := DirAccess.open(ProjectSettings.globalize_path(output_dir).simplify_path())
 	if dir == null:
 		return
 	for file in dir.get_files():
@@ -336,7 +227,7 @@ func _wipe_output_dir() -> void:
 
 
 func _newest_csv() -> String:
-	var global_dir := ProjectSettings.globalize_path(OUTPUT_DIR).simplify_path()
+	var global_dir := ProjectSettings.globalize_path(output_dir).simplify_path()
 	var dir := DirAccess.open(global_dir)
 	if dir == null:
 		return ""

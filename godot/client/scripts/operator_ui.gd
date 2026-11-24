@@ -114,8 +114,6 @@ var _gateway_button: Button
 var _pc001_handshake_lamp: Panel
 var _pc001_handshake_label: Label
 var _timed_can_button: Button
-var _gateway_host_edit: LineEdit
-var _gateway_port_edit: LineEdit
 var _unlimited_bucket_button: CheckButton
 var _cutting_diagnostics_button: CheckButton
 var _race_mode_button: CheckButton
@@ -125,7 +123,6 @@ var _earthwork_roughness_button: CheckButton
 var _pending_earthwork_roughness := true
 var _simple_digging_selector: OptionButton
 
-const GATEWAY_CONFIG_PATH := "user://ict_config.cfg"
 var _bucket_volume_label: Label
 var _advanced_panel: VBoxContainer
 var _reset_button: Button
@@ -213,8 +210,6 @@ func _bind_controls() -> void:
 	_pc001_handshake_lamp = $StatusPanel/Margin/VBox/Tools/PC001HandshakeStatus/Lamp
 	_pc001_handshake_label = $StatusPanel/Margin/VBox/Tools/PC001HandshakeStatus/Label
 	_timed_can_button = $StatusPanel/Margin/VBox/Tools/TimedCANTrigger
-	_gateway_host_edit = $StatusPanel/Margin/VBox/AdvancedPanel/GatewayHost
-	_gateway_port_edit = $StatusPanel/Margin/VBox/AdvancedPanel/GatewayPort
 	_unlimited_bucket_button = $StatusPanel/Margin/VBox/AdvancedPanel/UnlimitedBucketCapacity
 	_cutting_diagnostics_button = $StatusPanel/Margin/VBox/AdvancedPanel/CuttingDiagnostics
 	_race_mode_button = $StatusPanel/Margin/VBox/AdvancedPanel/RaceMode
@@ -299,7 +294,6 @@ func _ready() -> void:
 	_apply_static_copy()
 	_configure_model_selector()
 	_configure_camera_selector()
-	_load_gateway_config()
 	if _excavation_world != null:
 		_excavation_world.excavation_changed.connect(_on_excavation_changed)
 	if _motion_client != null:
@@ -1035,7 +1029,6 @@ func _rebuild_menu_theme() -> void:
 	_apply_static_copy()
 	_configure_model_selector()
 	_configure_camera_selector()
-	_load_gateway_config()
 	_menu = MenuLayout.build(self, _ui_theme)
 	_wire_built_menu()
 	_build_capture_controls()
@@ -1148,7 +1141,6 @@ func get_control_for_test(id: String) -> Control:
 		"slope_assist": _slope_assist_button,
 		"camera_selector": _camera_selector,
 		"gateway_restart": _gateway_button,
-		"gateway_port": _gateway_port_edit,
 		"completion": _completion_label,
 		"ict_indicator": _pc001_handshake_lamp.get_parent(),
 		"ict_lamp": _pc001_handshake_lamp,
@@ -2111,9 +2103,6 @@ func _on_can_output_pressed() -> void:
 		return
 	var enable := _can_output_button.button_pressed
 	if enable:
-		if not bridge.is_gateway_online():
-			push_warning("CAN gateway offline; retrying spawn")
-			bridge.respawn_gateway()
 		bridge.set_recording(true)
 	else:
 		bridge.set_recording(false)
@@ -2153,22 +2142,8 @@ func _on_gateway_restart_pressed() -> void:
 	if bridge == null:
 		_completion_label.text = "Gateway is unavailable."
 		return
-	if not bridge.set_tcp_endpoint(
-		_gateway_host_edit.text.strip_edges(), _gateway_port_edit.text.strip_edges()
-	):
-		var endpoint_error := String(bridge.get_last_gateway_error())
-		_completion_label.text = "Gateway endpoint invalid: %s" % endpoint_error
-		push_warning(_completion_label.text)
-		return
-	_save_gateway_config()
-	if not bridge.respawn_gateway():
-		var spawn_error := String(bridge.get_last_gateway_error())
-		_completion_label.text = "Gateway failed to start: %s" % (
-			spawn_error if not spawn_error.is_empty() else "restart request was rejected"
-		)
-		push_warning(_completion_label.text)
-	else:
-		_completion_label.text = "Gateway restart requested; waiting for a fresh heartbeat."
+	if bridge.request_gateway_restart():
+		_completion_label.text = "已请求 Launcher 重启 Gateway"
 	_refresh_can_status()
 
 
@@ -2180,20 +2155,6 @@ func _on_timed_can_pressed() -> void:
 		push_warning(_completion_label.text)
 		return
 	_completion_label.text = "CAN 0x18FFF100: sending at 50 Hz for 10 seconds."
-
-
-func _load_gateway_config() -> void:
-	var cfg := ConfigFile.new()
-	if cfg.load(GATEWAY_CONFIG_PATH) == OK:
-		_gateway_host_edit.text = String(cfg.get_value("ict", "host", ""))
-		_gateway_port_edit.text = String(cfg.get_value("ict", "port", ""))
-
-
-func _save_gateway_config() -> void:
-	var cfg := ConfigFile.new()
-	cfg.set_value("ict", "host", _gateway_host_edit.text.strip_edges())
-	cfg.set_value("ict", "port", _gateway_port_edit.text.strip_edges())
-	cfg.save(GATEWAY_CONFIG_PATH)
 
 
 func _refresh_can_status() -> void:
@@ -2214,13 +2175,7 @@ func _refresh_can_status() -> void:
 	match int(bridge.get_status()):
 		0:
 			var gateway_error := String(bridge.get_last_gateway_error())
-			var lifecycle := String(bridge.get_gateway_lifecycle_state())
-			if lifecycle == "starting":
-				_can_status_label.text = "CAN Gateway: starting"
-			elif lifecycle == "stopping":
-				_can_status_label.text = "CAN Gateway: restarting" \
-					if bridge.is_gateway_restart_pending() else "CAN Gateway: stopping"
-			elif not gateway_error.is_empty():
+			if not gateway_error.is_empty():
 				_can_status_label.text = "CAN Gateway: failed (%s)" % gateway_error
 			else:
 				_can_status_label.text = "CAN Gateway: offline"
@@ -2242,31 +2197,8 @@ func _refresh_can_status() -> void:
 
 
 func _set_gateway_button(bridge: Node) -> void:
-	if bridge == null:
-		_gateway_button.text = "Gateway 不可用"
-		_gateway_button.disabled = true
-		_gateway_button.tooltip_text = "CAN 网关不可用"
-		return
-	var endpoint := "PC001 TCP %s:%s" % [
-		_gateway_host_edit.text.strip_edges() if not _gateway_host_edit.text.strip_edges().is_empty() else "0.0.0.0",
-		_gateway_port_edit.text.strip_edges() if not _gateway_port_edit.text.strip_edges().is_empty() else "5678",
-	]
-	_gateway_button.tooltip_text = "%s；仅重启本 Godot 实例托管的 Gateway" % endpoint
-	match String(bridge.get_gateway_lifecycle_state()):
-		"starting":
-			_gateway_button.text = "Gateway 启动中…"
-			_gateway_button.disabled = true
-		"stopping":
-			_gateway_button.text = "Gateway 重启中…" \
-				if bridge.is_gateway_restart_pending() else "Gateway 停止中…"
-			_gateway_button.disabled = true
-		"failed":
-			_gateway_button.text = "重启 Gateway（异常，请重启）"
-			_gateway_button.disabled = false
-		_:
-			_gateway_button.text = "重启 Gateway（异常，请重启）" \
-				if bridge.is_gateway_restart_required() else "重启 Gateway"
-			_gateway_button.disabled = false
+	_gateway_button.disabled = bridge == null or not bridge.can_request_gateway_restart()
+	_can_output_button.disabled = bridge == null or not bridge.is_gateway_online()
 
 
 func _set_pc001_handshake_indicator(state: String) -> void:
