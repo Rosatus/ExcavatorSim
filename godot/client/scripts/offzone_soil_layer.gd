@@ -229,6 +229,17 @@ func _ground_height(column: Vector2i, release_y: float) -> float:
 	return INF
 
 
+## Read-only guidance query: include committed deposits without waiting for mesh/collision.
+func measured_surface_height(xz: Vector2, ground_y: float) -> float:
+	var grid := xz / SCALE
+	var low := Vector2i(floori(grid.x), floori(grid.y))
+	var fraction := grid - Vector2(low)
+	var base := ground_y / SCALE
+	return SCALE * lerpf(
+		lerpf(_surface_height(low, base), _surface_height(low + Vector2i.RIGHT, base), fraction.x),
+		lerpf(_surface_height(low + Vector2i.DOWN, base), _surface_height(low + Vector2i.ONE, base), fraction.x), fraction.y)
+
+
 func _surface_height(column: Vector2i, base: float) -> float:
 	if not _column_spans.has(column):
 		return base

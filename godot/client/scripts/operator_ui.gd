@@ -12,6 +12,9 @@ const FenceDashboard := preload("res://scripts/electronic_fence_dashboard.gd")
 const ElevationHUD := preload("res://scripts/elevation_guidance_hud.gd")
 var _elevation_hud: ElevationHUD
 var _elevation_enabled := false
+const ClearanceOverlay := preload("res://scripts/tooth_clearance_overlay.gd")
+var _clearance_overlay: ClearanceOverlay
+var _clearance_enabled := false
 var _fence_dashboard: PanelContainer
 var _fence_open := false
 const CONFIG_PATH := "user://operator_ui.cfg"
@@ -613,6 +616,25 @@ func _finish_dtm_import() -> void:
 
 
 ## Assist guidance view of machine links, terrain and the active target profile.
+func _build_tooth_clearance() -> void:
+	_clearance_overlay = ClearanceOverlay.new()
+	add_child(_clearance_overlay)
+	# Place behind menus, above the world. It remains visible while paused.
+	move_child(_clearance_overlay, 0)
+	_clearance_overlay.configure(get_parent() as Node3D)
+	var config := ConfigFile.new()
+	config.load(preferences_path)
+	_clearance_enabled = bool(config.get_value(CONFIG_SECTION_UI, "tooth_clearance", false))
+	(_menu["clearance_toggle"] as CheckButton).set_pressed_no_signal(_clearance_enabled)
+	_clearance_overlay.set_enabled(_clearance_enabled)
+
+func _on_tooth_clearance_toggled(value: bool) -> void:
+	_clearance_enabled = value
+	_save_menu_preference("tooth_clearance", value)
+	if _clearance_overlay != null:
+		_clearance_overlay.set_enabled(value)
+
+
 func _build_elevation_guidance() -> void:
 	_elevation_hud = ElevationHUD.new()
 	add_child(_elevation_hud)
@@ -646,6 +668,9 @@ func _build_slope_side_view() -> void:
 
 
 func _wire_built_menu() -> void:
+	var clearance_toggle := _menu["clearance_toggle"] as CheckButton
+	clearance_toggle.set_pressed_no_signal(_clearance_enabled)
+	clearance_toggle.toggled.connect(_on_tooth_clearance_toggled)
 	var elevation_toggle := _menu["elevation_toggle"] as CheckButton
 	elevation_toggle.set_pressed_no_signal(_elevation_enabled)
 	elevation_toggle.toggled.connect(_on_elevation_guidance_toggled)
@@ -1092,6 +1117,8 @@ func _refresh_slew_orientation() -> void:
 func get_control_for_test(id: String) -> Control:
 	# Stable semantic seam; the visual hierarchy may evolve independently.
 	return {
+		"clearance_toggle": _menu.get("clearance_toggle"),
+		"clearance_overlay": _clearance_overlay,
 		"elevation_toggle": _menu.get("elevation_toggle"),
 		"elevation_hud": _elevation_hud,
 		"dtm_toggle": _dtm_toggle,

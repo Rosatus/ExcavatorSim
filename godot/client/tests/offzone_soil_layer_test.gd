@@ -31,6 +31,8 @@ func run():
 	var result := layer.deposit(Vector3(2, 3, 2), amount, field)
 	print("DEPOSIT ", result, " ", layer.get_status_snapshot())
 	check(bool(result.get("accepted", false)), "deposit accepted")
+	check(layer.measured_surface_height(Vector2(2, 2), 0) > 0.25, "guidance reads committed pile before mesh rebuild")
+	check(is_zero_approx(layer.measured_surface_height(Vector2(20, 20), 0)), "guidance preserves ground without a deposit")
 	check(field.bucket_mass_q == 0 and field.conservation_error_q == 0, "deposit exact mass")
 	for i in 180:
 		await process_frame
@@ -64,6 +66,7 @@ func run():
 	var cut := layer.cut_proposal(proposal, field)
 	print("CUT ",cut," bucket=",field.bucket_mass_q," original=",amount)
 	check(bool(cut.get("accepted",false)), "native recut accepted")
+	check(absf(layer.measured_surface_height(Vector2(2, 2), 0)) < 0.02, "guidance reflects recut before collision rebuild")
 	check(field.bucket_mass_q > amount * 0.9 and field.bucket_mass_q <= amount, "recut recovers only deposited material")
 	var before := field.bucket_mass_q
 	layer.cut_proposal(proposal,field)
