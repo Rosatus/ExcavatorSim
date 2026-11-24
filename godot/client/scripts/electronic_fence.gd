@@ -7,7 +7,14 @@ var enabled := false
 var config_path := "user://electronic_fence.cfg"
 var message := "电子围墙未启用"
 var runtime_message := "电子围墙未启用"
-var distances := Vector3(INF, INF, INF)
+var distances := Vector4(INF, INF, INF, INF)
+var snapshot := {}
+var _vertices := {}
+var _model := ""
+var _bottom_local := Vector3.ZERO
+var _datum_valid := false
+var _forward_sign := -1.0
+var _config_writable := true
 var first_sample := {}
 var draft_wall := {}
 var markers := PackedVector3Array()
@@ -31,32 +38,56 @@ func _ready() -> void:
 	if presentation != null:
 		presentation.model_replacing.connect(func():
 			first_sample.clear()
-			draft_wall.clear())
+			draft_wall.clear()
+			markers.clear()
+			enabled = false
+			_vertices.clear()
+			_model = ""
+			_datum_valid = false)
 
 func load_config() -> void:
-	var file := ConfigFile.new()
-	if file.load(config_path) == OK:
-		for key in config:
-			var value: Variant = file.get_value("fence", key, config[key])
-			if typeof(value) == typeof(config[key]):
-				config[key] = value
-		if String(file.get_value("fence", "scene", "")) != scene_identity():
-			config.wall_valid = false
-	# Enablement is deliberately never persisted.
+	config = Geometry.defaults()
 	enabled = false
-	for key in ["high", "deep", "radius", "warning"]:
-		if not is_finite(float(config[key])) or float(config[key]) < 0:
+	_config_writable = true
+	var file := ConfigFile.new()
+	if file.load(config_path) != OK:
+		return
+	if int(file.get_value("fence", "version", 1)) != 2:
+		var backup := config_path + ".v1.bak"
+		if not FileAccess.file_exists(backup):
+			if DirAccess.copy_absolute(ProjectSettings.globalize_path(config_path), ProjectSettings.globalize_path(backup)) != OK:
+				_config_writable = false
+				message = "旧围墙配置备份失败；请保留原文件后重新设置"
+				return
+		message = "旧版围墙配置已备份，请重新设置角度及世界墙面"
+		return
+	for key in config:
+		var value: Variant = file.get_value("fence", key, config[key])
+		if typeof(value) == typeof(config[key]):
+			config[key] = value
+	for key in ["high", "deep", "warning", "angle_warning", "angle_start", "angle_end"]:
+		if not is_finite(float(config[key])):
 			config[key] = Geometry.defaults()[key]
-	if not Vector3(config.wall_point).is_finite() or not Vector3(config.wall_normal).is_finite() or not is_equal_approx(Vector3(config.wall_normal).length(), 1.0):
+			if key in ["high", "deep"]:
+				config[key + "_valid"] = false
+	config.warning = maxf(0, config.warning)
+	config.angle_warning = clampf(config.angle_warning, 0, 180)
+	config.angle_start = fposmod(config.angle_start, 360)
+	config.angle_end = fposmod(config.angle_end, 360)
+	if String(file.get_value("fence", "scene", "")) != scene_identity():
+		for key in ["wall_valid", "high_valid", "deep_valid"]:
+			config[key] = false
+	if not Vector3(config.wall_point).is_finite() or not Vector3(config.wall_normal).is_finite() or not is_equal_approx(Vector3(config.wall_normal).length(), 1.0) or absf(Vector3(config.wall_normal).y) > 0.00001:
 		config.wall_valid = false
-	config.scheme = clampi(int(config.scheme), 0, 1)
-	config.vertical = clampi(int(config.vertical), 0, 1)
 
 func scene_identity() -> String:
 	var catalog := get_node_or_null("/root/MapCatalog")
 	return (get_parent().scene_file_path if get_parent() != null else "") + ":" + (String(catalog.active_map_id) if catalog != null else "training")
 
 func save_config() -> void:
+	if not _config_writable:
+		message = "旧配置备份失败，未覆盖原文件；修复文件权限后重启"
+		return
 	var file := ConfigFile.new()
 	for key in config:
 		file.set_value("fence", key, config[key])
@@ -65,8 +96,12 @@ func save_config() -> void:
 		message = "围墙配置保存失败"
 
 func set_enabled(value: bool) -> bool:
-	if value and (current_points().is_empty() or (int(config.scheme) == 1 and config.side_on and not config.wall_valid)):
-		message = "工作装置不可用或尚未定义平面墙"
+	var reading := get_measurements()
+	if value and not reading.valid:
+		message = reading.reason
+		return false
+	if value and not (config.high_on or config.deep_on or config.side_on or config.angle_on):
+		message = "请至少开启一项限制"
 		return false
 	if value and config.block and (controller == null or controller._jolt_runtime == null):
 		message = "当前运动模式不支持阻止越界"
@@ -74,14 +109,48 @@ func set_enabled(value: bool) -> bool:
 	enabled = value
 	return true
 
-func datum() -> Transform3D:
+func _base_pose() -> Transform3D:
 	if presentation == null:
 		return Transform3D.IDENTITY
 	var base: Node3D = presentation.get_frame_node("base_link")
-	var swing: Node3D = presentation.get_frame_node("upper_structure_link")
-	if base == null or swing == null:
+	if base == null:
 		return Transform3D.IDENTITY
-	return Transform3D(base.global_basis.orthonormalized(), swing.global_position)
+	var rest: Transform3D = presentation._rest_presentation_locals.get("base_link", Transform3D.IDENTITY)
+	return base.global_transform * rest.affine_inverse()
+
+func _ensure_datum() -> void:
+	if presentation == null:
+		return
+	var model: String = presentation.get_active_model_id()
+	if model == _model and _datum_valid:
+		return
+	_model = model
+	_datum_valid = false
+	var descriptor := PhysicsRigDescriptor.load_for_model(model)
+	var swing: Node3D = presentation.get_frame_node("upper_structure_link")
+	if descriptor == null or swing == null or not descriptor.is_valid_for(model, descriptor.model_version()):
+		return
+	_forward_sign = 1.0 if String(descriptor._data.tracks.get("local_forward_axis", "-Z")) == "+Z" else -1.0
+	for body in descriptor.bodies():
+		if body.name == "chassis":
+			# Configured rigid chassis underside, never a terrain sample.
+			_bottom_local = _base_pose().affine_inverse() * swing.global_position
+			_bottom_local.y = float(body.shape.center_m[1]) - float(body.shape.size_m[1]) * 0.5
+			_datum_valid = _bottom_local.is_finite()
+
+func bottom_point() -> Vector3:
+	_ensure_datum()
+	return _base_pose() * _bottom_local
+
+func datum() -> Transform3D:
+	_ensure_datum()
+	if presentation == null:
+		return Transform3D.IDENTITY
+	var swing: Node3D = presentation.get_frame_node("upper_structure_link")
+	return Transform3D(_base_pose().basis.orthonormalized(), swing.global_position) if swing != null else Transform3D.IDENTITY
+
+func forward() -> Vector3:
+	return datum().basis.z * _forward_sign
 
 func boxes() -> Array:
 	var result: Array = []
@@ -100,11 +169,20 @@ func _collect(node: Node, frame: String, result: Array) -> void:
 		# Visual mesh bounds include linkage and mounted tool children; exclude
 		# generated soil/diagnostics (only imported MeshInstances have a mesh here).
 		if not node.has_meta("fence_exclude") and not "fill" in String(node.name).to_lower():
-			var bounds: AABB = node.mesh.get_aabb()
+			var mesh: Mesh = node.mesh
+			if not _vertices.has(mesh):
+				var unique := {}
+				for surface in mesh.get_surface_count():
+					var arrays := mesh.surface_get_arrays(surface)
+					if arrays.is_empty():
+						continue
+					for vertex in arrays[Mesh.ARRAY_VERTEX]:
+						unique[vertex] = true
+				_vertices[mesh] = PackedVector3Array(unique.keys())
 			var points := PackedVector3Array()
-			for i in 8:
-				points.append(node.global_transform * bounds.get_endpoint(i))
-			result.append({"frame": frame, "points": points})
+			for vertex in _vertices[mesh]:
+				points.append(node.global_transform * vertex)
+			result.append({"frame": frame, "points": points, "bucket": frame == "bucket_link"})
 	for child in node.get_children():
 		_collect(child, frame, result)
 
@@ -125,81 +203,97 @@ func reference_point() -> Variant:
 		return null
 	return node.global_transform * Vector3(float(center[0]), float(center[1]), float(center[2]))
 
-func current_clearance() -> Vector3:
+func get_measurements() -> Dictionary:
 	var d := datum()
-	return Geometry.clearance(current_points(), d.origin, d.basis.y, config)
+	var points := PackedVector3Array()
+	var bucket := PackedVector3Array()
+	for part in boxes():
+		points.append_array(part.points)
+		if part.bucket:
+			bucket.append_array(part.points)
+	var reading := Geometry.measure(points, bucket, d, bottom_point(), forward(), config)
+	if not _datum_valid or points.is_empty():
+		reading.valid = false
+		reading.reason = "机型车底基准或工作装置轮廓不可用"
+		reading.clearances = Vector4(-INF, -INF, -INF, -INF)
+	reading.severity = Geometry.severity(reading.clearances, config)
+	reading.state = ["安全", "接近", "触界", "越界"][reading.severity] if reading.valid else "无效"
+	reading.boundary_states = {}
+	for i in 4:
+		var key: String = Geometry.KEYS[i]
+		var isolated := Vector4(INF, INF, INF, INF)
+		isolated[i] = reading.clearances[i]
+		reading.boundary_states[key] = "关闭" if not config[key + "_on"] else ("无效" if isolated[i] == -INF else ["安全", "接近", "触界", "越界"][Geometry.severity(isolated, config)])
+	return reading
+
+func current_clearance() -> Vector4:
+	return get_measurements().clearances
 
 func _process(delta: float) -> void:
 	_elapsed += delta
 	if _elapsed < 0.1:
 		return
 	_elapsed = 0
-	distances = current_clearance()
+	snapshot = get_measurements()
+	distances = snapshot.clearances
 	if enabled:
-		var closest := minf(distances.x, minf(distances.y, distances.z))
-		runtime_message = "已越界" if closest < -Geometry.CONTACT_M else ("触及边界" if closest <= Geometry.CONTACT_M else ("接近边界" if closest <= float(config.warning) else "围墙保护中"))
-		runtime_message += " · 阻止越界" if config.block else " · 仅预警"
+		runtime_message = (snapshot.state if snapshot.valid else snapshot.reason) + (" · 阻止越界" if config.block else " · 仅预警")
 	else:
 		runtime_message = "电子围墙未启用"
 
-func capture_limit(key: String) -> void:
-	var points := current_points()
-	if points.is_empty():
-		message = "工作装置几何不可用"
-		return
-	var d := datum()
-	var ext := Geometry.extremities(points, d.origin, d.basis.y)
-	config[key] = maxf(0, float(ext[key]))
-	markers = PackedVector3Array([ext[key + "_point"]])
+func set_angle_range(start: float, end: float) -> bool:
+	if not is_finite(start) or not is_finite(end) or fposmod(end - start, 360.0) < Geometry.ANGLE_EPS:
+		message = "角度起止不能相同；不限制请关闭角度限制"
+		return false
+	config.angle_start = fposmod(start, 360)
+	config.angle_end = fposmod(end, 360)
 	save_config()
-	message = "已按当前完整工作装置设置边界"
+	return true
 
-func sample_wall(two_points: bool) -> void:
+func set_height(key: String, relative_m: float) -> bool:
+	_ensure_datum()
+	if not key in ["high", "deep"] or not _datum_valid or not is_finite(relative_m):
+		message = "高度或车底基准无效"
+		return false
+	config[key] = bottom_point().y + relative_m
+	config[key + "_valid"] = true
+	save_config()
+	message = "墙面已固定世界高度；输入值相对设置时车底"
+	return true
+
+func capture_limit(key: String) -> void:
+	var reading := get_measurements()
+	if key in ["angle_start", "angle_end"]:
+		var angle := float(reading.angle_deg)
+		if not is_finite(angle):
+			message = "角度投影方向无效"
+			return
+		set_angle_range(angle if key == "angle_start" else config.angle_start, angle if key == "angle_end" else config.angle_end)
+		return
+	if key not in ["high", "deep"] or not is_finite(float(reading.get(key + "_m", NAN))):
+		message = "对应轮廓不可用"
+		return
+	set_height(key, reading[key + "_m"])
+
+func sample_wall(_two_points: bool = false) -> void:
 	var d := datum()
-	var vertical: Vector3 = Vector3.UP if int(config.vertical) == 0 else d.basis.y
-	if two_points:
-		if presentation == null:
-			return
-		var reference: Variant = reference_point()
-		if not reference is Vector3:
-			message = "属具参考点不可用"
-			return
-		var point: Vector3 = reference
-		if first_sample.is_empty():
-			first_sample = {"point": point, "datum": d, "vertical": vertical,
-				"tool": presentation.get_active_attachment_id(), "base": presentation.get_frame_node("base_link").global_transform}
-			markers = PackedVector3Array([point])
-			message = "已采样第一点；移动工作装置后采样第二点"
-			return
-		var base: Transform3D = presentation.get_frame_node("base_link").global_transform
-		var old: Transform3D = first_sample.base
-		if old.origin.distance_to(base.origin) > 0.002 or old.basis.get_rotation_quaternion().angle_to(base.basis.get_rotation_quaternion()) > 0.001 or first_sample.tool != presentation.get_active_attachment_id() or not Vector3(first_sample.vertical).is_equal_approx(vertical):
-			first_sample.clear()
-			message = "采样期间底盘、属具或竖向已改变，请重新采样"
-			return
-		draft_wall = Geometry.two_point_wall(first_sample.point, point, vertical, d.origin)
-		markers.append(point)
-		first_sample.clear()
-	else:
-		var swing: Node3D = presentation.get_frame_node("upper_structure_link")
-		if swing == null:
-			return
-		var forward: Vector3 = -swing.global_basis.z
-		if controller != null and controller._jolt_runtime != null:
-			forward *= -controller._jolt_runtime._local_forward_sign()
-		var normal := forward - vertical * forward.dot(vertical)
-		var furthest := -INF
-		var point := d.origin
-		for p in current_points():
-			var projection := (p - d.origin).dot(forward)
-			if projection > furthest:
-				furthest = projection
-				point = p
-		draft_wall = Geometry.wall(point, normal, d.origin)
-		markers = PackedVector3Array([point])
-	message = String(draft_wall.get("error", "墙面已预览，点击确认墙面使其生效"))
+	var extreme := Geometry.furthest(current_points(), d.origin, Vector3.UP)
+	if extreme.is_empty() or not _datum_valid:
+		message = "工作装置或基准不可用"
+		return
+	var upper: Node3D = presentation.get_frame_node("upper_structure_link")
+	if upper == null:
+		message = "上车朝向不可用"
+		return
+	var heading := upper.global_basis.z * _forward_sign
+	heading.y = 0.0
+	draft_wall = Geometry.wall(extreme.point, heading, d.origin)
 	if draft_wall.has("error"):
+		message = draft_wall.error
 		draft_wall.clear()
+		return
+	markers = PackedVector3Array([extreme.point])
+	message = "前墙已按最远点与上车朝向预览；可能已有轮廓越界，确认后固定于世界"
 
 func confirm_wall() -> void:
 	if draft_wall.is_empty():
@@ -208,7 +302,7 @@ func confirm_wall() -> void:
 	config.merge(draft_wall, true)
 	draft_wall.clear()
 	save_config()
-	message = "平面墙已固定于世界"
+	message = "前墙已固定于世界"
 
 ## Sweep joint-space FK, not endpoint chord interpolation. Boxes are cached
 ## once per proposal; adaptive substeps bound angular movement to 0.25 degrees.
@@ -236,10 +330,10 @@ func constrain_proposal(runtime: Node, proposal: Dictionary, delta: float) -> Di
 		var end: Dictionary = articulation.frames_for_positions(body, candidate)
 		var clearance := _frames_clearance(end, previous, geometry, d)
 		var braking_scale := 1.0
-		for i in 3:
+		for i in 4:
 			if clearance[i] < baseline[i] - Geometry.EPS and baseline[i] > 0:
 				# Approach braking is independent of warning preference.
-				braking_scale = minf(braking_scale, clampf(baseline[i] / 0.20, 0.0, 1.0))
+				braking_scale = minf(braking_scale, clampf(baseline[i] / (5.0 if i == 3 else 0.20), 0.0, 1.0))
 		candidate[joint] = float(accepted[joint]) + difference * braking_scale
 		var steps := maxi(1, int(ceil(absf(difference) / deg_to_rad(0.25))))
 		var safe := 0.0
@@ -293,17 +387,21 @@ func constrain_proposal(runtime: Node, proposal: Dictionary, delta: float) -> Di
 			result.targets[joint] = accepted[joint]
 	return result
 
-func _frames_clearance(frames: Dictionary, _previous: Dictionary, geometry: Array, _d: Transform3D) -> Vector3:
+func _frames_clearance(frames: Dictionary, _previous: Dictionary, geometry: Array, _d: Transform3D) -> Vector4:
 	var points := PackedVector3Array()
+	var bucket := PackedVector3Array()
 	var projected: Dictionary = presentation.project_fence_frames(frames)
-	for box in geometry:
-		var source: Node3D = presentation.get_frame_node(box.frame)
-		var correction: Transform3D = projected[box.frame] * source.global_transform.affine_inverse()
-		for p in box.points:
-			points.append(correction * p)
-	var origin: Vector3 = projected.upper_structure_link.origin
-	var up: Vector3 = projected.base_link.basis.y.normalized()
-	return Geometry.clearance(points, origin, up, config)
+	for part in geometry:
+		var source: Node3D = presentation.get_frame_node(part.frame)
+		var correction: Transform3D = projected[part.frame] * source.global_transform.affine_inverse()
+		for p in part.points:
+			var moved: Vector3 = correction * p
+			points.append(moved)
+			if part.bucket:
+				bucket.append(moved)
+	var base: Transform3D = frames.base_link
+	var d := Transform3D(base.basis.orthonormalized(), projected.upper_structure_link.origin)
+	return Geometry.measure(points, bucket, d, base * _bottom_local, base.basis.z * _forward_sign, config).clearances
 
 ## Used by the existing owners of local joints and tiltrotator. They supply
 ## a reversible candidate setter; only the owner writes the accepted pose.
@@ -316,9 +414,9 @@ func constrain_local(apply_fraction: Callable) -> void:
 	apply_fraction.call(1.0)
 	var after := current_clearance()
 	var demand := 1.0
-	for face in 3:
+	for face in 4:
 		if after[face] < before[face] - Geometry.EPS and before[face] > 0:
-			demand = minf(demand, clampf(before[face] / 0.20, 0.0, 1.0))
+			demand = minf(demand, clampf(before[face] / (5.0 if face == 3 else 0.20), 0.0, 1.0))
 	var safe := 0.0
 	for i in range(1, 9):
 		var fraction := float(i) / 8.0 * demand
@@ -338,47 +436,80 @@ func constrain_local(apply_fraction: Callable) -> void:
 
 ## Query future chassis transforms with the same attached geometry. Never
 ## teleports the body. Runtime owns applying the returned command/velocity cap.
+func _travel_clearance(geometry: Array, d: Transform3D, movement: Vector3, turn: Basis) -> Vector4:
+	var points := PackedVector3Array()
+	var bucket := PackedVector3Array()
+	for part in geometry:
+		for p in part.points:
+			var moved: Vector3 = d.origin + turn * (p - d.origin) + movement
+			points.append(moved)
+			if part.bucket:
+				bucket.append(moved)
+	var next := Transform3D(turn * d.basis, d.origin + movement)
+	var bottom := d.origin + turn * (bottom_point() - d.origin) + movement
+	return Geometry.measure(points, bucket, next, bottom, next.basis.z * _forward_sign, config).clearances
+
 func travel_scale(runtime: Node, direction: float, yaw: float) -> float:
-	if not enabled or not config.block or int(config.scheme) != 1 or not config.side_on or not config.wall_valid:
+	if not enabled or not config.block:
 		return 1.0
 	var d := datum()
-	var points := current_points()
-	var baseline := Geometry.clearance(points, d.origin, d.basis.y, config)
-	var forward: Vector3 = runtime._vehicle_forward_world()
-	var movement := forward * direction * 0.20
-	var turn := Basis(d.basis.y, yaw * 0.03)
-	var future := PackedVector3Array()
-	for p in points:
-		future.append(d.origin + turn * (p - d.origin) + movement)
-	var clearance := Geometry.clearance(future, d.origin + movement, d.basis.y, config)
-	if clearance.z >= baseline.z - Geometry.EPS:
-		return 1.0
-	return clampf(baseline.z / 0.5, 0.0, 1.0)
+	var geometry := boxes()
+	var baseline := current_clearance()
+	var movement: Vector3 = runtime._vehicle_forward_world() * direction * 0.20
+	var scale := 1.0
+	for step in range(1, 9):
+		var fraction := float(step) / 8.0
+		var after := _travel_clearance(geometry, d, movement * fraction, Basis(d.basis.y, yaw * 0.03 * fraction))
+		if not Geometry.permitted(baseline, after):
+			scale = minf(scale, float(step - 1) / 8.0)
+		for i in 4:
+			if after[i] < baseline[i] - Geometry.EPS:
+				scale = minf(scale, clampf(baseline[i] / (5.0 if i == 3 else 0.5), 0, 1))
+	return scale
 
 func limit_chassis_velocity(runtime: Node) -> void:
-	if not enabled or not config.block or int(config.scheme) != 1 or not config.side_on or not config.wall_valid:
-		return
-	var points := current_points()
-	if points.is_empty():
+	if not enabled or not config.block:
 		return
 	var body: RigidBody3D = runtime._body
 	var up := body.global_basis.y.normalized()
-	var normal: Vector3 = config.wall_normal
-	var planar_normal := normal - up * normal.dot(up)
-	var length := planar_normal.length()
-	if length < 0.001:
-		return
-	planar_normal /= length
-	var clearance := INF
-	for point in points:
-		clearance = minf(clearance, -(point - Vector3(config.wall_point)).dot(normal))
-	var cap := maxf(0.0, clearance) / 0.25
-	var closing := body.linear_velocity.dot(planar_normal) * length
-	if closing > cap:
-		body.linear_velocity -= planar_normal * ((closing - cap) / length)
+	var geometry := boxes()
+	var d := datum()
+	var baseline := current_clearance()
+	# Remove only wall-closing planar velocity; leave gravity/pitch/roll to Jolt.
+	for face in 3:
+		if not config[Geometry.KEYS[face] + "_on"]:
+			continue
+		var normal: Vector3 = [Vector3.UP, Vector3.DOWN, config.wall_normal][face]
+		var planar := normal - up * normal.dot(up)
+		var length := planar.length()
+		if length < 0.001:
+			continue
+		planar /= length
+		var cap := maxf(0, baseline[face]) / 0.25
+		var closing := body.linear_velocity.dot(planar) * length
+		if closing > cap:
+			body.linear_velocity -= planar * ((closing - cap) / length)
+	# Check yaw along a path against all fixed planes; chassis-relative angle
+	# is unchanged by rigid chassis yaw, as required.
 	var yaw := body.angular_velocity.dot(up)
-	var angular_closing := 0.0
-	for point in points:
-		angular_closing = maxf(angular_closing, (up * yaw).cross(point - body.global_position).dot(normal))
-	if angular_closing > cap:
-		body.angular_velocity -= up * yaw * (1.0 - cap / angular_closing)
+	var scale := 1.0
+	for step in range(1, 9):
+		var fraction := float(step) / 8.0
+		var after := _travel_clearance(geometry, d, Vector3.ZERO, Basis(up, yaw * 0.25 * fraction))
+		if not Geometry.permitted(baseline, after):
+			scale = float(step - 1) / 8.0
+			break
+	body.angular_velocity -= up * yaw * (1.0 - scale)
+	# Sequential plane projections can reintroduce closing velocity on another
+	# plane on slopes. Validate the combined active planar/yaw path as well.
+	var planar_velocity := body.linear_velocity - up * body.linear_velocity.dot(up)
+	yaw = body.angular_velocity.dot(up)
+	var safe := 0.0
+	for step in range(1, 9):
+		var fraction := float(step) / 8.0
+		var after := _travel_clearance(geometry, d, planar_velocity * 0.25 * fraction, Basis(up, yaw * 0.25 * fraction))
+		if not Geometry.permitted(baseline, after):
+			break
+		safe = fraction
+	body.linear_velocity -= planar_velocity * (1.0 - safe)
+	body.angular_velocity -= up * yaw * (1.0 - safe)

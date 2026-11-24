@@ -333,6 +333,7 @@ func _ready() -> void:
 	_load_assist_options()
 	_load_menu_preferences()
 	_build_elevation_guidance()
+	_build_tooth_clearance()
 	_guide_panel.visible = false
 	_build_assist_menu()
 	_build_slope_side_view()
@@ -341,6 +342,10 @@ func _ready() -> void:
 	_fence_dashboard.hide()
 	add_child(_fence_dashboard)
 	_fence_dashboard.set_theme_variant(_ui_theme)
+	var fence_preferences := ConfigFile.new()
+	fence_preferences.load(preferences_path)
+	_fence_dashboard.set_hud_mode(bool(fence_preferences.get_value(CONFIG_SECTION_UI, "fence_hud_mode", false)))
+	_fence_dashboard.mode_changed.connect(func(value: bool): _save_menu_preference("fence_hud_mode", value))
 	_fence_dashboard.close_requested.connect(func():
 		_fence_open = false
 		_sync_dtm_visibility())
@@ -594,7 +599,21 @@ func _sync_dtm_visibility() -> void:
 	if _fence_dashboard != null:
 		_fence_dashboard.visible = _fence_open and _panel_collapsed and not assist_open
 	_dtm.visible = _dtm_open and _panel_collapsed and not assist_open
-	_hud.visible = _panel_collapsed and not _dtm.visible
+	if _fence_dashboard != null:
+		_fence_dashboard.set_companion_visible(_dtm.visible)
+		_dtm.set_left_reserved(_fence_dashboard.get_rect().end.x + 12 if _fence_dashboard.visible and _dtm.visible else 0.0)
+		var fence_owner := get_node_or_null("../ElectronicFence")
+		if fence_owner != null:
+			fence_owner.set_meta("ui_dashboard_visible", _fence_dashboard.visible)
+			fence_owner.set_meta("ui_menu_visible", not _panel_collapsed or assist_open)
+	_hud.visible = _panel_collapsed and not _dtm.visible and not (_fence_dashboard != null and _fence_dashboard.visible)
+	var hardware_dock := _menu.get("hardware") as Control
+	if hardware_dock != null:
+		hardware_dock.visible = _panel_collapsed and not (_fence_dashboard != null and _fence_dashboard.visible and _dtm.visible)
+	var both_instruments := _dtm.visible and _fence_dashboard != null and _fence_dashboard.visible
+	_panel_toggle_button.position = Vector2(28, 12 if both_instruments else get_viewport().get_visible_rect().size.y - 70)
+	if _performance_overlay != null:
+		_performance_overlay.visible = _performance_overlay.is_processing() and not _dtm.visible and not (_fence_dashboard != null and _fence_dashboard.visible)
 	if _slope_side_view != null and _dtm.visible:
 		_slope_side_view.hide()
 
@@ -1227,6 +1246,12 @@ func _can_menu_gui_key(target: Window, key: Key) -> void:
 func _input(event: InputEvent) -> void:
 	if _dtm_file != null and _dtm_file.visible:
 		return # The paused FileDialog owns keyboard/controller input.
+	var editor_focus := get_viewport().gui_get_focus_owner()
+	if event is InputEventKey and editor_focus is LineEdit and _fence_dashboard != null and _fence_dashboard.visible and _fence_dashboard.is_ancestor_of(editor_focus):
+		if event.keycode == KEY_ESCAPE and event.pressed:
+			editor_focus.release_focus()
+			get_viewport().set_input_as_handled()
+		return # Numeric text owns shortcuts until editing ends.
 	if _panel_collapsed and not _confirmation.visible and event is InputEventKey and event.keycode == KEY_SEMICOLON and event.pressed and not event.echo:
 		_fence_open = not _fence_open
 		if not _fence_open:

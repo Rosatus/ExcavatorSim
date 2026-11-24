@@ -93,6 +93,7 @@ var demo_kind := ""
 var views: Array[Control] = []
 var controls: Dictionary = {}
 var hud_mode := false
+var _left_reserved := 0.0
 var chart_style := View.STYLE_TERRAIN
 var profile_latency_ms := 0
 var profile_sample_count := 0
@@ -373,6 +374,11 @@ func set_hud_mode(enabled: bool) -> void:
 	layout_dashboard()
 	call_deferred("layout_dashboard")
 
+func set_left_reserved(value: float) -> void:
+	if is_equal_approx(_left_reserved, value): return
+	_left_reserved = value
+	layout_dashboard()
+
 func layout_dashboard() -> void:
 	var viewport := get_viewport().get_visible_rect().size
 	if hud_mode:
@@ -380,7 +386,8 @@ func layout_dashboard() -> void:
 		position = Vector2(viewport.x - hud_width - 16, 20)
 		size = Vector2(hud_width, viewport.y - 40)
 		return
-	var width := minf(viewport.x - 40, 1250) if _expanded else minf(viewport.x * 0.66, 1000)
+	var available := maxf(320, viewport.x - maxf(20, _left_reserved) - 20)
+	var width := minf(available, 1250) if _expanded else minf(available, minf(viewport.x * 0.66, 1000))
 	var height := viewport.y - 120
 	position = Vector2(viewport.x - width - 20, 80)
 	size = Vector2(width, height)

@@ -447,7 +447,7 @@ func refresh_input_state_for_test() -> void:
 			tile.set_meta("active", active)
 			_refresh_tile(action)
 			if active and GameSkin.is_console_variant(_theme_variant) and is_inside_tree():
-				var pop := tile.get_meta("pop") as Tween
+				var pop := tile.get_meta("pop") as Tween if tile.has_meta("pop") else null
 				if is_instance_valid(pop):
 					pop.kill()
 				tile.pivot_offset = tile.size * 0.5

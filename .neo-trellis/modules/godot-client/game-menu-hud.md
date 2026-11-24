@@ -43,7 +43,9 @@ The main scene stores only the OperatorUI owner and ControlInputHUD. `operator_m
 
 Console variants use a near-fullscreen machine console (panel up to 1360x820): the visible plate is a chamfered octagon drawn by a `MenuRoot` backdrop (`_Backdrop._draw`: plate fill, shadow, double-line border, breathing accent corner brackets, viewport corner reticles — `_Backdrop.accent` is set per variant); `StatusPanel` itself uses a transparent `frame_pad` stylebox for content inset. Inside: full-width header (title + lamp chip + `SYS-OPS // REV` micro text + scrolling hazard-stripe divider tinted via `stripe_color`), a left navigation rail (accent Resume CTA, numbered page buttons driving a `tabs_visible = false` TabContainer, "LB/RB 翻页" hint), a content column with per-page title header, and a footer row (Completion status + key hints). Rail buttons stay in the controller focus cycle (`_menu["nav"]`); `tab_changed` syncs their pressed state, page title and focus. The debug menu keeps the compact centered dialog (780x700) with visible tab bar.
 
-CAN supervision runs while paused: heartbeat, shutdown/start deadlines and ICT replies continue; physical telemetry samples are not emitted while simulation is paused. The menu refreshes hardware status at 5 Hz.
+CAN supervision runs while paused: heartbeat, shutdown/start deadlines and ICT replies continue. The previous rule suppressing physical telemetry during pause is superseded by the user's 2026-11-16 requirement: all modes continue publishing the frozen physical pose at the normal telemetry cadence, with fresh transport timestamps and zero track speeds. Physics remains paused; producer readiness and demo model readiness still gate transmission. Launcher full/simulation share wire mode `can`; demo uses `demo`; standalone uses the same bridge. The menu refreshes hardware status at 5 Hz.
+
+Focused evidence: producer_session_bridge_test asserts actual scoped UDP telemetry while paused; demo_gateway_supervision_test covers paused demo/can/standalone and absent-model suppression. Source change awaits the next game/Launcher distribution.
 
 ## Verification
 
@@ -197,3 +199,18 @@ actual gameplay at those resolutions; subjective readability remains unverified.
 Observed: Settings adds an opt-in 高程引导 switch persisted in operator_ui.cfg. `elevation_guidance_hud.gd` polls gateway status asynchronously at 5 Hz, renders signed relative tooth height in metres, and requests 高度校准 with the current gateway/model instance ID. Calculation and reference height remain in gateway. Offline/stale/invalid readings clear the number; calibration is disabled. Menu and DTM/fence dashboards hide this driving HUD. Theme rebuild preserves the setting. No CAN recording is required. See `docs/elevation-guidance.md` and `tests/elevation_guidance_ui_test.gd`.
 
 Elevation HUD presentation uses a large signed metre readout, explicit calibration/data status, and a vertical ±1 m indicator against a dashed zero datum. Heights beyond that scale clamp only the marker and carry an overflow label; the numeric value remains exact to three decimals. Invalid/stale data clears both number and marker. Values rounding to zero display +0.000 consistently. Calibration remains gateway-owned. Visual acceptance remains pending human review.
+
+## 齿尖离地标尺（2026-11-16，源码已实施）
+
+已确认PRD：`.neo-trellis/prds/active/2026-11-16-tooth-ground-clearance/prd.md`。设置页新增独立开关 `tooth_clearance`，默认关闭，跨启动/主题重建保存。场景投影的竖直标尺、地表圈、随行标签不截获输入；暂停继续显示。实际切削刃/SDF测量不依赖高程引导或Gateway。详见 [实现及验证](../../../docs/tooth-ground-clearance.md)。
+
+纠正：`get_soil_contract()`在无附件合约时会回退原生斗，测量不能照搬此行为。新的只读 `get_measurable_cutting_edge()` 在无有效切削刃的附件上返回空值；实际附件上下文与恢复原生斗的回归已覆盖。PRD仍active，视觉/动态人工验收待完成；未打包。
+
+## 2026-11-16 HUD initial pop metadata fix (pending distribution)
+Diagnostic launcher-20261116-155701-37d829.zip repeatedly reported missing `pop` metadata. Console input-tile animation queried the prior Tween before one existed. `control_input_hud.gd` now checks has_meta before reading, preserving the existing animation and replacement behavior. This is independent of electronic-fence activation refusal.
+
+2026-11-16 distribution update: r26 now includes the pending fence v2.1 / activation-feedback / HUD pop fixes above. 151 hashes, source/export parity and packaged telemetry/stop smoke passed. Rendered appearance and human acceptance remain pending.
+
+## E-fence work instrument (2026-11-17, source only)
+
+Semicolon opens E-fence settings/HUD; `ui.fence_hud_mode` persists mode without enabling protection. See [Electronic fence](electronic-fence.md#settings-and-work-hud-2026-11-17-source-implemented) and its confirmed UI PRD. When both DTM and fence are visible, fence docks left and DTM reserves that extent; the debug hardware dock hides and the menu button moves to top-left. The input HUD and performance visualization yield while work instruments are visible; performance sampling/preference remains intact. Numeric fence editing owns the named router suspension and P/semicolon shortcuts until blur; chassis native assist shortcuts respect LineEdit focus. Three-theme/three-resolution layout and focused input tests pass; rendered clarity and control feel remain pending human review.

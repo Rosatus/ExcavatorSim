@@ -1061,7 +1061,7 @@ func _step_authoritative_chassis(delta: float) -> void:
 		return
 	if not _poll_spawn_support():
 		return
-	if controller_enabled and _input_focused:
+	if controller_enabled and _input_focused and not get_viewport().gui_get_focus_owner() is LineEdit:
 		if _assist_menu_open:
 			if Input.is_action_just_pressed("operator_assist") or Input.is_action_just_pressed("ui_cancel"):
 				set_assist_menu_open(false)
