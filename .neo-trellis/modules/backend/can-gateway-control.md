@@ -1,5 +1,9 @@
 # CAN Gateway Control And ICT Lifecycle
 
+## Gateway process ownership (2026-11-24)
+
+Launcher owns the Gateway process and its listening endpoint. A directly launched game keeps its Gateway sockets closed. In a Launcher session the bridge streams telemetry, forwards recording and ICT controls, and releases its producer token on exit. The in-game restart action requests a Launcher operation. Earlier Godot process supervision and endpoint-edit instructions below are historical.
+
 ## Producer session extension (2026-11-11)
 
 The [producer session v1 protocol](../../../docs/can-producer-session.md) wraps

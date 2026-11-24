@@ -6,9 +6,10 @@
 
 Confirmed PRD: `.neo-trellis/prds/active/2026-11-05-can-controller-launcher/prd.md`.
 
-An ordinary game launch keeps the existing Gateway supervision. A nonempty
-`EXCAVATOR_LAUNCHER_SESSION` enables external ownership: the game never starts,
-kills, adopts or sends shutdown to Gateway. Restart UI requests go to Launcher.
+Launcher owns Gateway startup, endpoint configuration, restart and shutdown. Opening
+the game directly runs the simulator with its Gateway sockets closed. A nonempty
+`EXCAVATOR_LAUNCHER_SESSION` enables session communication. The in-game restart
+button forwards a request to Launcher when Gateway communication is enabled.
 
 Environment (all ports configurable, IPv4 loopback):
 
@@ -53,8 +54,8 @@ Gateway stop uses `POST /api/v1/launcher/shutdown` with JSON `{session,request_i
 The receiving HTTP boundary and Gateway owner loop both validate the nonempty
 session, eliminating a check-then-send race against a replaced port owner. It
 returns `{request_id,result:{stopping:true}}` and exits through normal cleanup.
-Legacy UDP CTNC shutdown remains for direct game management; Launcher must not
-use that port-addressed protocol to stop an external service.
+Game exit releases its registered producer token. Launcher stops its Gateway through
+the session-scoped HTTP endpoint.
 
 Validation: `launcher_session_test.gd` checks external spawn/shutdown guards,
 heartbeat visibility, ICT reset, simulation suppression, command identity,

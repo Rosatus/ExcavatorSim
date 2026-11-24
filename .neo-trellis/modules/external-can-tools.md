@@ -115,7 +115,7 @@ Adapter 的 `README.md`、`docs/IPC.md`、`docs/PROTOCOL.md`、`docs/SUPERVISION
 Launcher → 进程生命周期/独立监控；不转发实时手柄输入
 ```
 
-- `EXCAVATOR_LAUNCHER_SESSION` 启用外部管理。游戏不得再启动、接管、杀死或重启 Gateway；重启请求交给 Launcher。直接启动游戏保留原管理方式。
+- `EXCAVATOR_LAUNCHER_SESSION` 启用外部管理。游戏不得再启动、接管、杀死或重启 Gateway；重启请求交给 Launcher。直接启动游戏时，遥测桥保持离线，也不占用 Gateway 端口。
 - PC001 是 relay 的 TCP 握手身份，不是必须另启的第五个程序。
 - 游戏拥有动作绑定和来源仲裁；adapter 发布物理轴，不决定挖机动作。CAN 回中不得释放其他来源的全局 Input 动作。
 - adapter 控制 UDP 与 stdout JSONL 监控独立；Launcher 不与 Godot 争用控制端口。Windows 解释器转发/单文件引导器可能导致启动 PID 与 worker PID 不同，必须结合会话与受管通道判断身份。

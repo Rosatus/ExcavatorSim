@@ -69,8 +69,8 @@ so a delayed old-model sample cannot switch catalogs. Controls have an increasin
 sequence; duplicate ICT_START can resend its matching cached result without
 reapplying activation. Old tokens never acknowledge new requests. The original
 UDP peer carries scoped shutdown/release; a new throwaway peer is not its owner.
-When a direct-mode game exits before negotiation finishes, it terminates only
-the exact child PID tree it started. Managed or unknown port owners are unaffected.
+A game launched directly leaves its Gateway sockets closed. A Launcher-managed
+game releases its token on exit, leaving process cleanup to Launcher.
 
 ## Reset transaction and status
 
@@ -102,7 +102,7 @@ Godot headless tests use the actual bridge with a fake loopback Gateway to check
 registration, wrappers, paused/loading keepalive, ICT and restart state.
 Actual Godot/Python process interop also verifies paused ownership, Gateway
 restart with the same producer and a new token, resumed projection, managed
-release and direct process-exit shutdown. A process fault-injection regression
+release. A process fault-injection regression
 checks recovery after an old recording-completion reply fails.
 These do not establish hardware or exported-package acceptance.
 
