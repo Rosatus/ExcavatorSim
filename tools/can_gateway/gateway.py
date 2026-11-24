@@ -1591,9 +1591,11 @@ def _prepare_frames(
                 roll, pitch, yaw = state.link_rpy(link)
             else:
                 roll, pitch, yaw = projection.imu_rpy_deg[link]
-            # Body IMU wire convention for 135RT/155W; keep pose projection intact.
+            # Invert GuideSystem RootPilot's inverted body mount:
+            # mapped P=-wrap(raw P+180), R=-raw R. encode_imu negates P.
+            # Keep calibrated pose/antenna projection and component IMUs intact.
             if link == "body" and model in ("sy135", "sy155w"):
-                pitch = -pitch
+                roll, pitch = -roll, 180.0 + pitch
             can_id = IMU_IDS[link] if model in ("sy135", "sy155w") else RUFINEN_IDS[link]
             definition = codec.unique_message_by_frame(can_id, is_extended=True)
             slots = state.sensor_slots(roll, pitch, yaw)

@@ -1,4 +1,4 @@
-"""Body pitch sign is applied at CAN assembly, including legacy SY135."""
+"""RootPilot inverted body mount is applied at assembly, including legacy SY135."""
 
 import struct
 import unittest
@@ -39,7 +39,7 @@ class BodyPitchWireTest(unittest.TestCase):
                             actual = (r / 100, -p / 100, y / 100)
                         r, p, y = (projection.imu_rpy_deg[link] if projection
                                    else state.link_rpy(link))
-                        expected = (r, -p if link == "body" and model != "sy80u" else p, y)
+                        expected = (-r, 180 + p, y) if link == "body" and model != "sy80u" else (r, p, y)
                         for got, want in zip(actual, expected):
                             error = (got - want + 180) % 360 - 180
                             self.assertAlmostEqual(error, 0, delta=0.011)

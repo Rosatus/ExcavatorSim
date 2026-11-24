@@ -6,6 +6,7 @@ import math
 import os
 import struct
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 import cantools
@@ -17,12 +18,44 @@ from qml_compat import QmlCanMapper, quat_inverse, quat_multiply
 from qml_profile import load_qml_profile
 from rootpilot import IMU_IDS, encode_imu
 from test_qml_compat import _qml_render_local_joints, qx
+from test_travel_alignment import enu, receiver_rotate, rotate_godot
 
 
 ROOT = Path(__file__).resolve().parents[1] / "resources/dbc/standard_rt"
 
 
 class StandardRtTest(unittest.TestCase):
+    def test_inverted_body_mount_recovers_godot_axes(self):
+        # Independent receiver chain: DBC -> RootPilot VAL -> Sensor2Ang ->
+        # Sol_axis2. No projection/inverse helper supplies expected angles.
+        for model in ("sy135", "sy155w"):
+            original = load_qml_profile(f"builtin:qml-{model}-ground-truth")
+            zero = replace(original.calibration, roll_error_IMU_Car=0,
+                           pitch_error_IMU_Car=0, yaw_error_IMU_Car=0)
+            for calibration in (original.calibration, zero):
+                profile = replace(original, calibration=calibration)
+                for tilt in ((0, 0, 0), (0.01, 0, 0), (-0.01, 0, 0),
+                             (29.8175, 0, 0), (-29.8175, 0, 0), (12, -8, 37), (-17, 9, 270), (0, 0, 180)):
+                    with self.subTest(model=model, tilt=tilt, zero=calibration == zero):
+                        telemetry = sample(model, body=tilt)
+                        capture = Capture()
+                        emit_frames([capture], FrameScheduler(dict.fromkeys(
+                            ("imu", "slew", "travel", "rtk"), 50)), telemetry,
+                            model=model, qml_mapper=QmlCanMapper(profile))
+                        payload = capture.frames[IMU_IDS["body"]][0]
+                        raw_pitch, raw_roll = struct.unpack_from("<hh", payload)
+                        pitch = -((raw_pitch / 100 + 360) % 360 - 180) + calibration.roll_error_IMU_Car
+                        roll = -raw_roll / 100 - calibration.pitch_error_IMU_Car
+                        heading = math.degrees(struct.unpack_from(">H", capture.frames[0x09F80230][0], 2)[0] * 0.0001) + calibration.yaw_error_IMU_Car
+                        for local in ((1, 0, 0), (0, 0, -1), (0, 1, 0)):
+                            actual = receiver_rotate(pitch, roll, heading, enu(local))
+                            expected = enu(rotate_godot(telemetry.bodies["upper"].quat_xyzw, local))
+                            for a, e in zip(actual, expected):
+                                self.assertAlmostEqual(a, e, delta=0.0003)
+                        if calibration == zero and tilt == (0, 0, 0):
+                            # -180.00 degrees is valid, not an absent-sensor sentinel.
+                            self.assertEqual(payload[:4], bytes.fromhex("b0b90000"))
+
     def test_supplier_assets_are_byte_exact(self):
         expected = {
             "can1.standard_rt.dbc": "b6e53eea981cec02d2d63996950f0dd5a5e5bcfcbc08b31bc8c321ffbe9677d3",
@@ -70,10 +103,20 @@ class StandardRtTest(unittest.TestCase):
             capture = Capture()
             emit_frames([capture], FrameScheduler(dict.fromkeys(("imu", "slew", "travel", "rtk"), 50)),
                         telemetry, model="sy135", qml_mapper=QmlCanMapper(profile))
+            raw_pitch, raw_roll = struct.unpack_from('<hh', capture.frames[IMU_IDS['body']][0])
+            # Current parser preserves DBC values; VAL compensates inverted mount.
+            body_pitch = -((raw_pitch / 100 + 360) % 360 - 180) + profile.calibration.roll_error_IMU_Car
+            body_roll = -raw_roll / 100 - profile.calibration.pitch_error_IMU_Car
+            body_heading = math.degrees(struct.unpack_from('>H', capture.frames[0x09F80230][0], 2)[0] * 0.0001) + profile.calibration.yaw_error_IMU_Car
+            for local in ((1, 0, 0), (0, 0, -1), (0, 1, 0)):
+                actual_axis = receiver_rotate(body_pitch, body_roll, body_heading, enu(local))
+                expected_axis = enu(rotate_godot(telemetry.bodies['upper'].quat_xyzw, local))
+                for actual, expected in zip(actual_axis, expected_axis):
+                    self.assertAlmostEqual(actual, expected, delta=0.0003, msg=entry['label'])
             pitches = {link: -struct.unpack_from("<h", capture.frames[frame_id][0])[0] / 100
                        for link, frame_id in IMU_IDS.items() if link != "boom2"}
             joints = _qml_render_local_joints(sensor2ang_from_reported(
-                -pitches["body"] + profile.calibration.roll_error_IMU_Car,
+                body_pitch,
                 pitches["boom"], pitches["arm"], pitches["bucket"], profile.calibration))
             for (parent, child), angle in zip((("upper", "boom"), ("boom", "arm"), ("arm", "bucket")), joints):
                 actual = quat_multiply(quat_inverse(telemetry.bodies[parent].quat_xyzw),

@@ -32,7 +32,9 @@ def gnss_fragments(payload: bytes) -> tuple[bytes, ...]:
 
 def encode_imu(codec, frame_id: int, rpy: tuple[float, float, float]) -> bytes:
     roll, pitch, yaw = rpy
-    # Parser: roll=DBC Roll, pitch=-DBC Pitch, yaw=DBC Yaw. Zero is valid.
+    # Internal legacy pitch convention is opposite to the DBC signal. Current
+    # GuideSystem parses DBC R/P/Y directly; mount compensation is in its VAL.
+    # Body callers invert that mount before encoding. Zero is valid.
     return codec.encode_frame(
         frame_id,
         {

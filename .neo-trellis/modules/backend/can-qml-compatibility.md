@@ -47,8 +47,10 @@ path.
   Body/boom/arm/bucket IDs are 18F00000/18F10000/18F20000/18F30000; SY155W
   additionally emits boom2 at18F40000. Main four: Pitch bit0/Roll bit16;
   boom2: Roll bit0/Pitch bit16. Signed LE R/P at0.01deg, unsigned Yaw, zero offset,
-  valid zero readings, channel3/DLC8. Physical projection retains parser-facing
-  pitch inversion and the requested additional body-only wire sign inversion.
+  valid zero readings, channel3/DLC8. Current standard_rt body frames invert
+  the ICT r19 receiver's inverted mount: DBC P=`wrap(-P-180)`, R=`-R`, after calibration
+  inverse. This supersedes the body-pitch-only wire negation (2026-11-16);
+  see the current receiver evidence in [CAN gateway](../can-gateway.md).
   GNSS09F80230 carries heading in radians and speed;09F80530 uses eight classic
   CAN fragments1..8 carrying51 BE bytes from a virtual64-byte DBC buffer.
   Header01/33, last fourFF padding, no transfer-ID bits; CAN4→ch2.
@@ -61,10 +63,18 @@ path.
 
 ## 3. Semantic Contracts
 
-- All profile frame declarations are `upper`. The fixed Godot-to-QML basis and
-  QML root alignment are applied before extracting QML body P/R/H.
+- All profile frame declarations are `upper`. Position uses
+  `C(x,y,z)=(x,-z,y)` and orientation uses `C * R * C^T`, before extracting
+  QML body P/R/H. Antenna offsets use that same orientation. Receiver local
+  working +Y must coincide with Godot local -Z in ENU.
+  Superseded (2026-11-13): the former additional fixed QML root alignment
+  rotated orientation alone by 90 degrees and made straight travel sideways.
+  The receiver's `Sol_axis2` heading offset is inverted only during angle
+  extraction; identity Godot orientation therefore has calibrated heading 270
+  degrees. Evidence: `tests/test_travel_alignment.py` and the GuideSystem
+  source diagnosis in [CAN gateway](../can-gateway.md).
 - Gateway wire values invert the complete QML runtime call path, including
-  `GuidancePeriodicService`'s body pitch/roll remap and the active calibration,
+  the active VAL mount compensation and `GuidancePeriodicService` calibration,
   so `lib_kin` reconstructs the projected Godot pose.
 - Main antenna position obeys `GNSSA = O - Exca * GO`. Velocity is the finite
   difference of successive GNSSA positions. The vice antenna uses the explicit
@@ -141,6 +151,10 @@ or work-equipment family.
   directions, calibration inverse, GNSSA round-trip, four-bar forward
   substitution, gimbal/off-axis/range rejection, non-finite input and monotonic
   ticks.
+- Independently reconstruct receiver axes and antenna offsets, and compare
+  forward/reverse GNSS displacement with the receiver working direction.
+  Include cardinal/oblique yaw and combined body tilt; numerical heading
+  expectations alone cannot establish position/orientation consistency.
 - Neutral and isolated-joint mapping tests must independently apply the QML
   renderer's `+180 degree` arm/bucket offsets and compare each resulting local
   rotation with the corresponding Godot adjacent-frame relation. A

@@ -105,11 +105,11 @@ def wire_body_angles(
     body_heading_deg: float,
     params: CalibrationParams,
 ) -> tuple[float, float, float]:
-    """Parser-facing body P/R/H for one calibrated body attitude.
+    """Pre-mount body P/R/H for one calibrated body attitude.
 
-    GuidancePeriodicService adapts parser R/P before lib_kin
-    (``bodyIMUR = -parser_pitch``, ``bodyIMUP = parser_roll``), so the
-    parser-facing inverse is ``P - car_roll`` / ``R + car_pitch``.
+    Current GuidancePeriodicService passes VAL body R/P to lib_kin, whose
+    calibration inverse is ``P - car_roll`` / ``R + car_pitch``.
+    Gateway frame assembly separately inverts the RootPilot body mount.
     """
     wire_pitch = body_pitch_deg - params.roll_error_IMU_Car
     wire_roll = body_roll_deg + params.pitch_error_IMU_Car

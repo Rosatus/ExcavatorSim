@@ -42,11 +42,6 @@ C_GODOT_TO_VEHICLE: Matrix3 = (
     (0.0, 0.0, -1.0),
     (0.0, 1.0, 0.0),
 )
-Q_QML_HEADING_ZERO: Matrix3 = (
-    (0.0, 1.0, 0.0),
-    (-1.0, 0.0, 0.0),
-    (0.0, 0.0, 1.0),
-)
 
 
 # Calibration and projection violate the same contract ("this sample cannot be
@@ -264,8 +259,10 @@ class QmlCanMapper:
 
 def qml_exca_from_godot_quaternion(quaternion: Quaternion) -> Matrix3:
     godot_basis = quat_to_matrix(quaternion)
-    canonical = _mat_mul(_mat_mul(C_GODOT_TO_VEHICLE, godot_basis), _transpose(C_GODOT_TO_VEHICLE))
-    return _mat_mul(Q_QML_HEADING_ZERO, canonical)
+    # Local working -Z becomes vehicle +Y; world positions use this same C.
+    # Sol_axis2's -90-degree heading convention belongs in angle extraction,
+    # not an extra world rotation here (which made straight travel sideways).
+    return _mat_mul(_mat_mul(C_GODOT_TO_VEHICLE, godot_basis), _transpose(C_GODOT_TO_VEHICLE))
 
 
 def extract_qml_body_angles(

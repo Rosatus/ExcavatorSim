@@ -245,7 +245,7 @@ class QmlPoseMappingTest(unittest.TestCase):
     def test_neutral_pose_roundtrips_qml_body_joints_and_slew_center(self) -> None:
         projection = QmlCanMapper(self.profile).project(make_sample())
         self.assertTupleEqual(
-            tuple(round(value, 6) for value in projection.body_pose_deg), (0.0, 0.0, 0.0)
+            tuple(round(value, 6) for value in projection.body_pose_deg), (0.0, 0.0, 270.0)
         )
         for actual, expected in zip(
             projection.qml_joint_deg, self.profile.neutral_qml_deg, strict=True
@@ -254,11 +254,11 @@ class QmlPoseMappingTest(unittest.TestCase):
 
         body_roll, body_pitch, body_yaw = projection.imu_rpy_deg["body"]
         calibration = self.profile.calibration
-        # GuidancePeriodicService constructs IMUInput(-parser_pitch,
-        # parser_roll, ..., A900), then lib_kin applies calibration.
+        # Pre-mount body values; lib_kin applies these calibration offsets
+        # after the receiver VAL has compensated the sensor mount.
         self.assertAlmostEqual(body_pitch + calibration.roll_error_IMU_Car, 0.0, places=6)
         self.assertAlmostEqual(body_roll - calibration.pitch_error_IMU_Car, 0.0, places=6)
-        self.assertAlmostEqual(body_yaw, 0.0, places=6)
+        self.assertAlmostEqual(body_yaw, 270.0, places=6)
 
         reported = tuple(projection.imu_rpy_deg[name][1] for name in ("boom", "arm", "bucket"))
         roundtrip = sensor2ang_from_reported(0.0, *reported, calibration)
@@ -336,12 +336,12 @@ class QmlPoseMappingTest(unittest.TestCase):
         self.assertAlmostEqual(forward[0], -1.0, places=6)
         self.assertAlmostEqual(forward[2], 0.0, places=6)
 
-    def test_identity_upper_matches_qml_heading_zero_basis(self) -> None:
+    def test_identity_upper_preserves_enu_axes(self) -> None:
         exca = qml_exca_from_godot_quaternion((0.0, 0.0, 0.0, 1.0))
-        self.assertEqual(exca, ((0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+        self.assertEqual(exca, ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)))
 
     def test_godot_cardinal_yaw_maps_to_qml_heading_contract(self) -> None:
-        for godot_yaw, expected_heading in ((90.0, 270.0), (-90.0, 90.0)):
+        for godot_yaw, expected_heading in ((0.0, 270.0), (90.0, 180.0), (-90.0, 0.0), (180.0, 90.0)):
             exca = qml_exca_from_godot_quaternion(qy(godot_yaw))
             _pitch, _roll, heading = extract_qml_body_angles(exca, 1e-6)
             self.assertAlmostEqual(heading, expected_heading, places=6)
@@ -384,13 +384,13 @@ class QmlGatewayIntegrationTest(unittest.TestCase):
             self.assertEqual(channels[can_id], "ch3")
             decoded_rpy[link] = actual_rpy
             roll, pitch, yaw = expected.imu_rpy_deg[link]
-            expected_rpy = (roll, -pitch if link == "body" else pitch, yaw)
+            expected_rpy = (-roll, (180 + pitch + 180) % 360 - 180, yaw) if link == "body" else (roll, pitch, yaw)
             for actual, wanted in zip(actual_rpy, expected_rpy, strict=True):
-                self.assertAlmostEqual(actual, wanted, delta=0.011)
+                self.assertAlmostEqual((actual - wanted + 180) % 360 - 180, 0, delta=0.011)
 
         calibration = self.profile.calibration
         decoded_qml_joints = sensor2ang_from_reported(
-            -decoded_rpy["body"][1] + calibration.roll_error_IMU_Car,
+            -((-decoded_rpy["body"][1] + 360) % 360 - 180) + calibration.roll_error_IMU_Car,
             decoded_rpy["boom"][1],
             decoded_rpy["arm"][1],
             decoded_rpy["bucket"][1],

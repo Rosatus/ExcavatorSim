@@ -48,8 +48,8 @@ def decode_chain(frames, calibration):
     }
     slots = {i: ((v[1], v[0], v[2]) if i != 0x18F40000 else v) for i, v in slots.items()}
     c = calibration
-    # Undo the body-only wire sign convention before reconstructing the chain.
-    body_pitch = slots[0x18F00000][1] + c.roll_error_IMU_Car
+    # Current VAL: wrap(raw pitch + 180), followed by body calibration.
+    body_pitch = -((slots[0x18F00000][1] + 360) % 360 - 180) + c.roll_error_IMU_Car
     boom = slots[0x18F10000][1] + c.pitch_error_IMU_Boom - body_pitch
     second_absolute = slots[0x18F40000][1] + c.pitch_error_IMU_Boom2 - body_pitch
     arm = (
