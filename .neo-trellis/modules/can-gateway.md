@@ -31,7 +31,35 @@ Observed implementation: `tools/can_gateway/calibration.py` parses GuideSystem c
 
 Evidence: tests/test_qml_compat.py, tests/test_sy155w.py, tests/test_sy80u.py under tools/can_gateway; complete unittest discovery passes with cantools and platformdirs installed.
 
-Confirmed requirement: when assembling CAN frames, negate the final body IMU pitch for 135RT (`sy135`) and SY155W only, after calibration/projection and before wire encoding. Keep roll/yaw, component IMUs, SY80U, and internal pose/elevation projection unchanged. Implemented in `gateway._prepare_frames`; wire tests cover positive/negative tilt and the legacy SY135 path. Older receiver chain oracles must undo this body-only wire sign before reconstructing the internal pose.
+Superseded (2026-11-16): the previous requirement negated only body IMU pitch
+for SY135/SY155W. It targeted the older receiver and is replaced by the current
+inverted-mount contract below; do not undo an artificial wire sign in test oracles.
+
+Current ICT r19 (2026-11-24): the November 18 receiver change `03147c9b` negates the normalized inverted-mount pitch. On a nose-up SY135 in r29, vcan3 pitch was -150.24° and the live QML presenter received -29.7025°. Emit `wrap(-P-180)` for the inverted body DBC pitch; retain roll, heading and component IMUs. Historical November 16 receiver adaptation: local
+`C:/Users/Administrator/Downloads/GuideSystem/subsys_infra/communication/can/`
+`vehicleinputmapper.cpp` and `machine_parsers/STANDARD_RT/src/standard_rtcanparser.cpp`
+preserve raw DBC angles then apply body `wrap(raw_pitch + 180)` / `-raw_roll`
+for inverted standard_rt machines. SY135/NEO and SY155W use this path.
+`gateway._prepare_frames` inverts it after projection: DBC body P=`wrap(P-180)`,
+R=`-R` (the existing encoder negates its pitch argument). Both current body and
+last-valid RTK body attitude use this mount in ICT. Component frames, yaw,
+SY80U, internal projection/elevation and custom console values stay unchanged.
+Upright receiver models SY200CDM4A/SY550C2I4KH are not supported Gateway aliases.
+Old receiver pitch-negation builds require their matching older Gateway.
+Evidence: test_standard_rt reconstructs all body axes from CAN bytes through
+the actual VAL/calibration formulas, including zero calibration and +/-0.01
+degree wrap boundaries; test_body_pitch_wire also covers unprofiled SY135.
+Source snapshot identity (no Git metadata): vehicleinputmapper.cpp SHA256
+`4f2823c1b80c6b35dd5308d6ccf2bbf350151b033a8d6567689a7ae357645bf7`.
+Validation: 286 Python tests ran, 282 passed and 4 were environment-gated skips (existing
+SY135 capture enabled); all 7 SY155W tests additionally passed with the existing
+`output/standard-rt-sy155w-pose.json` capture. Windows onefile candidate at
+`output/can-body-mount-fix/can_gateway/` passed Web/DBC and all-model calibration
+restart smoke. Godot was not rerun: the configured engine root on E: is absent
+and no replacement executable was found in the local code/download tool paths.
+Existing captures are replay evidence, not fresh Godot E2E or ICT GUI acceptance.
+Launcher deployment and human level/positive-negative slope acceptance remain
+pending; verify ICT body orientation and travel against the simulator.
 
 ## standard_rt DBC migration
 
@@ -49,8 +77,8 @@ history retained in Git. Active catalogs are `standard_rt/`, `sy80u/`, and
 packaging preserves these subdirectories. Imported DBC bytes/hashes are unchanged.
 
 Main four IMUs put Pitch at bit0, Roll at bit16; boom2 reverses those positions.
-Do not assume identical raw slot order. Physical/calibration projection is unchanged,
-including the requested final body pitch negation. GNSS bitfields follow the supplied
+Do not assume identical raw slot order. Physical/calibration projection is unchanged;
+body wire mounting follows the current adaptation above. GNSS bitfields follow the supplied
 DBC; its 64-byte virtual position buffer still emits eight DLC8 fragments (51 bytes).
 CAN1→ch0, CAN3→ch3, CAN4→ch2. Travel 0x256 is DBC-encoded. Neither model emits
 old Ruifen/A000..A900 or slew frames because standard_rt defines no slew message.
@@ -58,6 +86,44 @@ Rate/acceleration, cylinder and pressure measurements are not fabricated.
 CAN1/CAN3 contain duplicate cylinder IDs; the catalog preserves both definitions,
 while the existing console exposes one canonical row per ID and custom scheduling
 rejects simultaneous duplicate-ID writers. They are not simulation-driven frames.
+
+## Observed position/orientation mismatch (2026-11-13)
+
+Original diagnosis (superseded by the correction below). Against
+`C:/Users/Administrator/Downloads/GuideSystem`, `lib_kin::Sol_axis2` and
+`Side3DPageView.qml` both map local working +Y to `(cos(h), -sin(h), 0)`
+on level ground. Gateway `qml_exca_from_godot_quaternion` applies
+`Q_QML_HEADING_ZERO * C * R * C^T`, but `godot_point_to_enu` applies only
+`C` to translation. Thus aligned upper/chassis straight travel has a 90-degree
+angle between GNSS displacement and the receiver's working direction.
+Four numerical samples using the actual SY135 mapper at Godot yaw
+0/90/180/270 degrees all reproduce 90 degrees, with matched calibration.
+At yaw zero, one metre along Godot -Z becomes ENU north while ICT faces east.
+Existing identity/cardinal tests in `test_qml_compat.py` lock the extra rotation
+instead of checking translation/forward alignment. Do not treat their success
+as evidence of coherent travel. The contract's fixed-root-alignment assumption
+needs reconciliation when implementing a fix; preserve the position/antenna/
+orientation relationship as a whole. This is source/numerical evidence, not a
+capture from the user's deployed gateway or a GUI acceptance result.
+
+Corrected (2026-11-13): removed the orientation-only `Q_QML_HEADING_ZERO`
+rotation. All calibrated profiles now use `C * R * C^T` alongside `C * p`;
+heading extraction still inverts the receiver's `-heading - 90` convention.
+GNSSA and vice antenna offsets use the corrected orientation automatically.
+The new `test_travel_alignment.py` independently reconstructs receiver axes
+and antenna positions for all three models, checks forward/reverse movement
+at cardinal/oblique headings and combined tilt, and decodes SY135 GNSS/heading
+wire bytes to check travel alignment. `test_standard_rt.py` additionally
+checks decoded body axes against actual Godot CTN1 captures. The old
+identity/cardinal expectations were corrected, not retained as an oracle.
+Automated validation: Gateway suite 285 tests (5 environment-gated skips),
+SY135 Godot checkpoint capture passed, and all 4 standard_rt tests passed
+with that capture enabled. A Windows onefile candidate under
+`output/can-travel-fix/can_gateway/` passed frozen Web/DBC loading and all-model
+calibration restart smoke. This does not replace a deployed Launcher package.
+Human manual acceptance remains pending: with
+matched ICT/Gateway calibration and aligned upper/chassis, drive forward,
+reverse, turn and drive again; the displayed travel must follow the tracks.
 
 ## SY135 calibration source
 
@@ -137,3 +203,5 @@ freshness requires successful projection/encoding even without an output sink.
 Legacy freshness retains its receive-activity meaning. See the protocol document
 and focused protocol/process/Godot tests for byte and lifecycle evidence; no
 physical CAN or exported-package acceptance is implied.
+
+2026-11-19: SY135 m_lQV=1.2170 m supersedes the 1.1927 m reference for the current r17 standard_rt runtime. Direct and rigid bucket relative altitude share a same-tick scene witness and separate mount-specific zero. CTN1 v2/v3 flags carry the tool code (0 direct, 1 rigid, others unsupported) and bit 7 enables the scene height in the first reserved tail float. ELV1 is a SY205 guidance-only sample and must not emit CAN. [Contract and dimensions](../../docs/elevation-guidance.md).

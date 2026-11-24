@@ -38,10 +38,12 @@ code; this policy does not authorize removing SY205 or deliberately breaking it.
 - [CAN controller](can-controller.md) — loopback input, source arbitration, auxiliary mapping and controller settings; physical acceptance pending.
 - [External CAN tools](../external-can-tools.md) — Launcher/Adapter/Replay locations, repository boundaries and distribution entry points.
 
+- [Tooth ground clearance](../../../docs/tooth-ground-clearance.md) — optional actual cutting-edge-to-ground world ruler, live SDF/static-ground sampling and invalid-tool handling.
+
 - [Elevation guidance](../../../docs/elevation-guidance.md) — gateway-calculated relative tooth height, settings toggle and calibration HUD.
 
 - [Game Menu and Driving HUD](game-menu-hud.md) — automatic entry, modal input/pause ownership, controller navigation and hardware supervision.
-- [Electronic Fence](electronic-fence.md) — chassis-relative cylinder, world-fixed plane, full-equipment geometry, pre-acceptance motion guards and sampling UI.
+- [Electronic Fence](electronic-fence.md) — chassis-plane angular limits, three world-fixed planes, actual work-equipment/attachment outlines, pre-acceptance guards, settings/HUD modes and DTM layout coordination.
 - [Maps and Optional Packs](optional-map-packs.md) — built-in earthwork grading map, isolated map sources, pack loading, static-map driving and scene reload lifecycle.
 - [Automatic Driving](../../../docs/automatic-driving.md) — local waypoint command arbitration, tracked/wheeled training-square acceptance, pause/takeover and straight-drive diagnostics.
 - [LandXML and DTM Guidance](../../../docs/landxml-dtm.md) — metric TIN import, current voxel surface measurement, four-view construction dashboard, cut/fill estimates and training designs.
@@ -56,3 +58,5 @@ code; this policy does not authorize removing SY205 or deliberately breaking it.
 Before changing or extending client code, read `docs/godot-integration.md` and
 the current protocol schemas. Do not copy React/Babylon scene code into the
 Godot project.
+
+2026-11-19: Formal SY135 uses the NEO mesh and imported pivot placement with the original SY135 physics and authority fixture. Legacy sy135neo product selection resolves to sy135. The original skin lives in assets/visual/archive. The standard bucket supports direct pins and the rigid coupler on all four product models. See [elevation guidance](../../../docs/elevation-guidance.md) for pin dimensions and measurement ownership.

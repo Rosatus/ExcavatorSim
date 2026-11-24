@@ -1,3 +1,48 @@
+## r23 / ICT r17 PC001 有界重连（2026-11-16）
+
+本条取代r22当前发行。诊断包launcher-20261116-110149-0f8129.zip证实demo先中继再游戏时PC001 EOF导致managed_relay退出，Launcher按失败策略清理会话。Gateway生产者注册必须退休TCP连接以清除旧帧，不应取消其隔离。修复位于ict-distribution包装层，不改ICTApp/上游can_replay/Gateway。
+
+managed_relay对EOF/网络错误进行每60秒最多3次重连，退避0.5/1/2秒，每次握手最长5秒；短暂握手成功不清预算，断开清ready/last_frame，累计帧数保留；协议/vcan初始化错误不重试，取消时释放本次task。launcher_runtime初始就绪后不再将60秒启动期限用于运行期重连。Launcher service显示重连阶段/次数/原因，耗尽仍清理会话。
+
+r23重建service，复用r22桌面/游戏/Gateway/Adapter/地图，内置ICT r17。真实WSL+r22游戏/Gateway隔离配置验证观察connected(0)→reconnecting(1)→connected(1)，98帧且正常stop，output/reconnect-smoke-r17.json。5项重连测试Windows及WSL通过，5项WSL契约测试通过。r23整包离线检查、151文件哈希通过；ICT归档完整性另见output/ict-r17-integrity.json。未做图形业务/实物CAN验收。用户需选择r17 JSON并安装，既有非空r16路径不自动改写；本次验证仅新增r17安装，用户原配置/旧安装保留。
+
+## 当前发行 r22 / 自动包含最新游戏与Gateway（2026-11-16）
+
+C:/code/launcher/dist/ExcavatorLauncher-r22，下一版r23，取代r21当前发行。Launcher的scripts/build_windows.ps1默认调用build_runtime_assets.py，从本仓库当前源码隔离导出Windows游戏、重建Gateway/Web，然后构建Launcher/service/Adapter；显式双目录参数才复用旧组件。双地图复用现成PCK，ICT显式指定r16。151文件完整性核验与整包游戏→Gateway遥测/停止检查通过。源码工作区原有修改保持，dirty来源记录在子组件manifest。详情见Launcher模块。
+
+## 当前发行 r21 / 启动模式管理（2026-11-16）
+
+当前完整包 C:/code/launcher/dist/ExcavatorLauncher-r21，下一版r22；取代下方当前发行信息。桌面/service重建，ICT r16及其余资产沿用r20。默认策略可选固定三模式或最近启动尝试（含失败），缺省单设备演示。纯仿真由Launcher启动Gateway和游戏，使用已有wire can启用遥测，不启动Adapter；组件显示按模式过滤且残留仍参加清理。
+43项Python测试、桌面/服务构建、整包遥测/停止检查通过；原生设置与三模式组件已检查。用户叫停后未继续原生重开和独立全量哈希复核，PRD保留active，详见Launcher 2026-11-16-launcher-mode-management。
+
+## 当前发行 r20 / ICT runtime r16（2026-11-16）
+
+当前完整包 C:/code/launcher/dist/ExcavatorLauncher-r20，下一版 r21。本条取代下方旧版当前发行信息。内置用户指定的 ICT runtime r16 三件套；Launcher/service/Adapter/game/Gateway/双地图均与 r19 哈希一致，保留行走方向修复。
+
+output/release-smoke-r20.json passed=true；output/release-integrity-r20.json 全149文件哈希通过，上游三件套一致，隔离配置冻结服务默认识别 r16 JSON。未修改用户配置或安装数据，未进行新版 WSL 图形或实物 CAN 验收。已有非空 ICT 路径需手动改选本包 r16 JSON 并安装。
+
+## 当前发行 r19 / Gateway 行走方向修复（2026-11-13）
+
+当前完整包 C:/code/launcher/dist/ExcavatorLauncher-r19，下一版 r20。本条取代下方旧版“当前发行”信息；完整中间发行历史以 Launcher 自身知识为准。
+
+本轮仅 runtime/gateway/gateway.exe 相对 r18 改变：移除姿态独有90°旋转，统一位置/姿态/天线偏移的 ENU 基准。Launcher、service、Adapter、游戏、双地图与 ICT runtime r15 均沿用已核验 r18 资产。output/release-smoke-r19.json passed=true，output/release-integrity-r19.json 的149文件哈希全部通过，无文件缺失，Gateway 与本仓库验证候选一致。未修改用户配置或安装数据；真实 CAN/ICT 行走画面验收仍待人工验证。
+
+## 历史发行 r7 / BUSWARNING 探测修复（2026-11-09）
+
+当前完整包 C:/code/launcher/dist/ExcavatorLauncher-r7，下一版 r8。保留runtime两地图，不含relay。Adapter与service重建，Launcher前端/游戏/Gateway复用r6。
+现场证据：r6 detect 在0x53收到CAN_Read status=0x8即退出；0x51实际有五种持续手柄核心帧，0x53仍有其他有效CAN流量。不能把BUSWARNING等同初始化失败/句柄消失。
+新规则仅作用于detect采样内：孤立0x8记录计数并继续有限时长采样；有警告但没有有效帧仍不可判定；组合状态、bus-off等其他错误仍失败；双匹配仍拒绝；原多ID/次数/跨度阈值不变。成功探测stderr诊断由Launcher记录warning，stdout保持单个JSON。正常run接收与发送的错误策略未改变，硬件警告根因未宣称已修复。
+验证：Adapter 64 tests +29 subtests、Launcher 27 tests通过；源码及r7打包Adapter现场探测mode2/0x51通过；整包离线smoke通过（output/release-smoke-r7.json），146文件哈希核验通过。实物诊断只收帧，未启动外部CAN发送或宣称完整硬件链路验收。
+本条取代下方旧发行当前版本及遇任意读取警告立即失败的规则；旧记录为历史证据。
+
+## 当前发行 r6（2026-11-06）
+
+完整包：C:/code/launcher/dist/ExcavatorLauncher-r6；下一版 r7，目录命名不含日期。
+重建 Tauri Launcher 与 launcher-service，已包含 null 错误告警修复、status_age_ms 和实时遥测新鲜度判断，取代下方“review修复尚未发包”的阶段状态。
+复用且校验 r5 未改动的游戏/Gateway/地图及 Adapter；runtime 含 service/adapter/gateway/game，不含 relay。两地图仍为 game/maps/construction.pck、urban.pck。
+output/release-smoke-r6.json passed=true：冻结服务启动游戏、相对路径/配置/诊断/停止、Gateway身份与退出通过，新增游戏组件 status_age_ms 数值且≤3000ms验证通过；146文件SHA256核验通过。未进行真实PCAN/外设接收或交互式视觉验收。
+以下 r5/r4 为历史交付证据，不再是当前发行。
+
 ## 当前发行与前端复核（2026-11-06）
 
 Launcher 当前完整发行更新为 C:/code/launcher/dist/ExcavatorLauncher-r5（取代下方 r4 当前版本描述，r4记录作为历史保留）。r5包含新前端，交付证据 output/release-smoke-r5.json passed=true；146文件哈希复核通过。

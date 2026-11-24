@@ -39,9 +39,20 @@ IMUs use extended frames, DLC8, can3→ch3. Main body/boom/arm/bucket IMUs put
 signed Pitch at bit0 and signed Roll at bit16; second-boom `0x18F40000` puts
 Roll at bit0 and Pitch at bit16. All angles scale by0.01deg; signed R/P have
 zero offset, Yaw is unsigned, and zero angles are valid. DBC signal names own
-this difference: never use one raw slot order for all five sensors. Existing
-physical projection and parser-facing pitch negation remain; the final body
-pitch alone is additionally negated before encoding for both SY135 and SY155W.
+this difference: never use one raw slot order for all five sensors.
+
+SY135/NEO and SY155W target the current GuideSystem `standard_rt` inverted body
+mount (verified against the local GuideSystem source, 2026-11-16). The receiver
+parses DBC values directly, then maps body pitch to `wrap(raw_pitch + 180)` and
+roll to `-raw_roll`. For pre-mount calibrated targets P/R, Gateway therefore
+sends DBC pitch `wrap(P - 180)` and roll `-R`. With zero calibration and a level
+body, pitch is -180 degrees; with persisted calibration it is near that value.
+This supersedes the old body-pitch-only negation. Compensation is applied only
+at frame assembly, including unprofiled SY135; component IMUs, yaw, SY80U,
+internal elevation/antenna projection and literal console DBC values are unchanged.
+Use this Gateway with the updated receiver; older pitch-negating receivers are
+not compatible with the new body frames. Upright SY200CDM4A/SY550C2I4KH are not
+Gateway profiles and must not be treated as aliases of SY135.
 
 RT GNSS uses `0x09F80230` for computed equipment heading (radians, including at
 rest) and speed. `0x09F80530` carries the DBC's51-byte big-endian position payload
@@ -73,6 +84,16 @@ software must recognize the extra IMU and two-boom chain. No receiver is modifie
 | Bucket | arm → bucket | SY135 four-bar inverse, default GB12 tip-ray reference | 0x18F30000 |
 
 The bucket alignment covers the default neutral XTR13/GB12 attachment geometry.
+
+Calibrated profiles use the same world basis for position and orientation:
+Godot `(X,Y,Z)` becomes ENU `(X,-Z,Y)`, with rotation `C * R * C^T`.
+ICT local working +Y therefore follows Godot local -Z. The receiver's
+`Sol_axis2` convention requires calibrated heading 270 degrees at Godot
+identity, not zero. The former orientation-only 90-degree alignment was
+removed to fix sideways travel; antenna offsets are rotated consistently.
+Restart an updated Gateway to adopt the fix, keeping its calibration matched
+to ICT. This source change does not update already deployed executables.
+
 Independent tiltrotator motion/tool changes are not represented by this five-IMU
 protocol. Angle parity does not imply receiver link lengths or tooth positions
 match the simulator. Receiver GUI acceptance remains separate from wire tests.
