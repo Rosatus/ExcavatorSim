@@ -10,13 +10,13 @@ from __future__ import annotations
 import math
 
 from calibration import CalibrationError, Matrix3, Vector3
-from conventions import ORIGIN_ALT_M
+from conventions import ORIGIN_ALT_M, TelemetrySample, _quat_to_matrix_rows
 from qml_compat import QmlPoseProjection
 from qml_profile import QmlCompatibilityProfile
 
 
 def bucket_tooth_enu(
-    projection: QmlPoseProjection, profile: QmlCompatibilityProfile
+    projection: QmlPoseProjection, profile: QmlCompatibilityProfile, rigid: bool = False
 ) -> Vector3:
     """Return center-tooth ENU metres in the gateway's local GNSS frame.
 
@@ -48,6 +48,9 @@ def bucket_tooth_enu(
         sum(length * math.cos(math.radians(angle)) for length, angle in zip(lengths, angles)),
         sum(length * math.sin(math.radians(angle)) for length, angle in zip(lengths, angles)),
     )
+    if rigid:
+        angle = math.radians(angles[-1] + 18.4)
+        fulcrum = (0.0, fulcrum[1] + 0.2 * math.cos(angle), fulcrum[2] + 0.2 * math.sin(angle))
     base = tuple(a + b for a, b in zip(params.go_vehicle_m, params.oc_vehicle_m))
     world_base = _mat_vec(projection.exca, base)
     world_arm = _mat_vec(projection.exca, fulcrum)
@@ -74,10 +77,22 @@ def bucket_tooth_enu(
 
 
 def tooth_elevation_m(
-    projection: QmlPoseProjection, profile: QmlCompatibilityProfile
+    projection: QmlPoseProjection, profile: QmlCompatibilityProfile, rigid: bool = False
 ) -> float:
     """Return tooth-center altitude on the same datum as main_geodetic()."""
-    return ORIGIN_ALT_M + bucket_tooth_enu(projection, profile)[2]
+    return ORIGIN_ALT_M + bucket_tooth_enu(projection, profile, rigid)[2]
+
+
+def physical_tool_elevation(sample: TelemetrySample) -> float:
+    """Terminal rigid-link FK from the actual chain's bucket pin frame."""
+    # SY155W ends at the stick and takes the shared 135 bucket on the coupler.
+    local = (0.005, 1.156, -0.99) if sample.model_id == "sy205" else (0.0, 0.0, -1.212636)
+    if sample.tool_code == 1:
+        angle = math.atan2(local[1], -local[2]) + math.radians(18.4)
+        local = (local[0], local[1] + 0.2 * math.sin(angle), local[2] - 0.2 * math.cos(angle))
+    pose = sample.bodies["bucket"]
+    vertical = _quat_to_matrix_rows(pose.quat_xyzw)[1]
+    return ORIGIN_ALT_M + pose.origin_m[1] + sum(a * b for a, b in zip(vertical, local))
 
 
 def _mat_vec(matrix: Matrix3, vector: Vector3) -> Vector3:

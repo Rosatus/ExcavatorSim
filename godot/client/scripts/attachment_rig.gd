@@ -34,6 +34,7 @@ var _catalog_error := ""
 var _active_coupler_id := DIRECT_PIN_COUPLER_ID
 var _active_tool_id := NATIVE_TOOL_ID
 var _mount_root: Node3D = null
+var _rigid_contract: Dictionary = {}
 var _tool_node: Node3D = null
 var _mount_owned: Dictionary = {}
 var _tilt_node: Node3D = null
@@ -158,21 +159,16 @@ func active_tool_node() -> Node3D:
 
 
 func is_tiltrotator_active() -> bool:
-	return _mount_root != null
+	return _tilt_node != null
 
 
 func coupler_ids() -> Array[String]:
-	var ids := _ids_from(_catalog.get("couplers", []), "coupler_id")
-	if _presentation != null and not _presentation.native_tool_available():
-		ids.erase(DIRECT_PIN_COUPLER_ID)
-	return ids
+	return _ids_from(_catalog.get("couplers", []), "coupler_id")
 
 
 func tool_ids() -> Array[String]:
-	var ids := _ids_from(_catalog.get("tools", []), "tool_id")
-	if _presentation != null and not _presentation.native_tool_available():
-		ids.erase(NATIVE_TOOL_ID)
-	return ids
+	return _ids_from(_catalog.get("tools", []), "tool_id")
+
 
 
 func coupler_display_name(coupler_id: String) -> String:
@@ -220,7 +216,7 @@ func get_status_snapshot() -> Dictionary:
 		"coupler_id": _active_coupler_id,
 		"tool_id": _active_tool_id,
 		"attachment_id": active_attachment_id(),
-		"tiltrotator_mounted": _mount_root != null,
+		"tiltrotator_mounted": is_tiltrotator_active(),
 		"tilt_deg": _tilt_deg,
 		"rotate_deg": _rotate_deg,
 		"catalog_error": _catalog_error,
@@ -303,8 +299,6 @@ func _resolve_tool_for(coupler_id: String) -> String:
 
 
 func _apply_combination(coupler_id: String, tool_id: String) -> bool:
-	if tool_id == NATIVE_TOOL_ID and _presentation != null and not _presentation.native_tool_available():
-		return _fail(_descriptor(coupler_id, tool_id), "native_tool_unavailable")
 	if coupler_id == _active_coupler_id and tool_id == _active_tool_id and _mount_state_consistent():
 		return true
 	var coupler := _couplers.get(coupler_id, {}) as Dictionary
@@ -316,7 +310,8 @@ func _apply_combination(coupler_id: String, tool_id: String) -> bool:
 	if not _tool_supports(tool_id, coupler_id):
 		return _fail(_descriptor(coupler_id, tool_id), "incompatible_pair")
 	_clear_attachment()
-	if coupler_id == DIRECT_PIN_COUPLER_ID:
+	var portable_direct := coupler_id == DIRECT_PIN_COUPLER_ID and _presentation != null and not _presentation.native_tool_available()
+	if coupler_id == DIRECT_PIN_COUPLER_ID and not portable_direct:
 		# The native bucket visual IS the standard bucket: any other tool on a
 		# bare pin means the bucket was physically removed.
 		if tool_id != NATIVE_TOOL_ID:
@@ -325,7 +320,8 @@ func _apply_combination(coupler_id: String, tool_id: String) -> bool:
 		_active_tool_id = tool_id
 		_apply_attachment_state()
 		return true
-	if not _mount_tiltrotator(coupler_id, coupler, tool_id, tool):
+	var mounted := _mount_standard_bucket(coupler, portable_direct) if coupler_id == "rigid" or portable_direct else _mount_tiltrotator(coupler_id, coupler, tool_id, tool)
+	if not mounted:
 		_clear_attachment()
 		_apply_attachment_state()
 		return false
@@ -336,9 +332,58 @@ func _apply_combination(coupler_id: String, tool_id: String) -> bool:
 
 
 func _mount_state_consistent() -> bool:
-	if _active_coupler_id == DIRECT_PIN_COUPLER_ID:
+	if _active_coupler_id == DIRECT_PIN_COUPLER_ID and (_presentation == null or _presentation.native_tool_available()):
 		return _mount_root == null
 	return _mount_root != null and is_instance_valid(_mount_root)
+
+
+func _mount_standard_bucket(coupler: Dictionary, direct: bool) -> bool:
+	var frame := _presentation.get_frame_node("bucket_link")
+	if frame == null:
+		return _fail("rigid+standard_bucket", "mount_frame_unavailable")
+	_mount_root = Node3D.new() if direct else (load(coupler.scene) as PackedScene).instantiate() as Node3D
+	frame.add_child(_mount_root)
+	var source_id := _presentation.get_active_model_id() if _presentation.native_tool_available() else "sy135"
+	var descriptor := SoilContractDescriptor.load_for_model(source_id)
+	if descriptor == null or not descriptor.is_valid_for(source_id):
+		return _fail("rigid+standard_bucket", "standard_bucket_contract_missing")
+	_rigid_contract = descriptor.to_dictionary()
+	_rigid_contract["model_id"] = _presentation.get_active_model_id()
+	var visuals := _presentation.get_frame_visual_nodes("bucket_link")
+	var donor: Node3D
+	if not _presentation.native_tool_available():
+		# The wheeled export ends at the stick. Reuse the formal 135 standard bucket.
+		donor = preload("res://assets/visual/SY135-NEO_excavator_godot.glb").instantiate()
+		var mesh := donor.find_child("bucket", true, false) as MeshInstance3D
+		visuals.clear()
+		if mesh != null:
+			visuals.append(mesh)
+	var point: Array = _rigid_contract.proxies.cutting_edge.center_godot
+	var ray_angle := atan2(float(point[1]), -float(point[2]))
+	# AD is 108.4 degrees from the tooth ray; rectangular AB is 90 degrees from AD.
+	if not direct:
+		_mount_root.rotation.x = ray_angle + deg_to_rad(18.4)
+	_tool_node = Node3D.new()
+	_tool_node.name = "StandardBucket"
+	_mount_root.add_child(_tool_node)
+	if not direct:
+		_tool_node.position = (_mount_root.get_node("QB") as Node3D).position
+	_tool_node.basis = _mount_root.basis.inverse()
+	for visual in visuals:
+		if visual is MeshInstance3D:
+			var copy := MeshInstance3D.new()
+			copy.mesh = visual.mesh
+			_tool_node.add_child(copy)
+			copy.transform = visual.transform if donor != null else frame.global_transform.affine_inverse() * visual.global_transform
+			for surface in copy.mesh.get_surface_count():
+				copy.set_surface_override_material(surface, visual.get_surface_override_material(surface))
+	if donor != null:
+		donor.free()
+	if _tool_node.get_child_count() == 0:
+		return _fail("rigid+standard_bucket", "standard_bucket_mesh_missing")
+	_hide_native_bucket("bucket_link")
+	_mark_owned(_mount_root)
+	return true
 
 
 func _mount_tiltrotator(coupler_id: String, coupler: Dictionary, tool_id: String, tool: Dictionary) -> bool:
@@ -503,6 +548,7 @@ func _clear_attachment() -> void:
 		_mount_root.free()
 	_mount_root = null
 	_tool_node = null
+	_rigid_contract = {}
 	_tilt_node = null
 	_rotate_node = null
 	_passive_nodes.clear()
@@ -522,7 +568,9 @@ func _apply_attachment_state() -> void:
 	var coupler := _couplers.get(_active_coupler_id, {}) as Dictionary
 	var tool := _tools.get(_active_tool_id, {}) as Dictionary
 	if _presentation != null:
-		if _tool_node != null and not String(tool.get("soil_contract_path", "")).is_empty():
+		if not _rigid_contract.is_empty():
+			_presentation.set_attachment_context(_tool_node, _rigid_contract, active_attachment_id())
+		elif _tool_node != null and not String(tool.get("soil_contract_path", "")).is_empty():
 			var contract := _load_attachment_contract(tool)
 			if not contract.is_empty():
 				_presentation.set_attachment_context(_tool_node, contract, active_attachment_id())

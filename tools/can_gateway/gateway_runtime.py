@@ -46,6 +46,9 @@ class ElevationGuidanceState:
 
     def __init__(self, model_id: str) -> None:
         self.model_id = model_id
+        self.tool_code = 0
+        self.scene_tooth_y: float | None = None
+        self.scene_reference_y: float | None = None
         self.instance_id = uuid.uuid4().hex
         self.reference_m: float | None = None
         self.elevation_m: float | None = None
@@ -70,9 +73,13 @@ class ElevationGuidanceState:
         valid = fresh and self.elevation_m is not None and not self.error
         return {
             "instance_id": self.instance_id,
+            "tool_code": self.tool_code,
             "model_id": self.model_id,
             "valid": valid,
             "calibrated": self.reference_m is not None,
+            "scene_reference_y": self.scene_reference_y if valid else None,
+            "scene_relative_m": self.scene_tooth_y - self.scene_reference_y
+            if valid and self.scene_tooth_y is not None and self.scene_reference_y is not None else None,
             "elevation_m": self.elevation_m if valid else None,
             "relative_elevation_m": self.elevation_m - self.reference_m
             if valid and self.reference_m is not None else None,
@@ -88,6 +95,7 @@ class ElevationGuidanceState:
         if not reading["valid"]:
             raise GatewayRuntimeError("elevation_unavailable", reading["error"], status=409)
         self.reference_m = self.elevation_m
+        self.scene_reference_y = self.scene_tooth_y
         return self.snapshot(now_s)
 
 

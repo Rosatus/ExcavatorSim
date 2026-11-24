@@ -31,6 +31,11 @@ func _run() -> void:
 	if model_id == "sy155w":
 		await _capture_case("fold_positive", -1, 10.0)
 		await _capture_case("fold_negative", -1, -30.0)
+	if OS.get_environment("CAN_ELEVATION_CAPTURE") == "1":
+		await _capture_case("lowered", -1)
+		await _capture_case("extended", -1)
+		await _capture_case("curled", -1)
+		await _capture_case("return_zero", -1)
 	var output := OS.get_environment("CAN_POSE_OUTPUT")
 	if not output.is_empty():
 		var file := FileAccess.open(output, FileAccess.WRITE)
@@ -68,8 +73,32 @@ func _capture_case(label: String, joint_index: int, side_deg: float = 0.0) -> vo
 		_fail("%s: authoritative runtime missing" % label)
 		await _free_scene(scene)
 		return
+	if OS.get_environment("CAN_ELEVATION_CAPTURE") == "1":
+		# Give tracks the same settled datum before every stationary comparison.
+		for tick in 150: await physics_frame
 	if joint_index >= 0:
 		await _drive_joint(chassis, runtime, joint_index)
+	if label == "lowered":
+		for tick in 18:
+			chassis.set_equipment_commands_for_test(Vector4(0, -0.45, 0, 0))
+			await physics_frame
+		chassis.set_equipment_commands_for_test(Vector4.ZERO)
+		for tick in 25: await physics_frame
+	if label == "return_zero":
+		await _drive_joint(chassis, runtime, 3)
+		for tick in 360:
+			var joint: Dictionary = runtime.get_post_step_snapshot().joints[3]
+			var error := float(joint.position_rad)
+			chassis.set_equipment_commands_for_test(Vector4(0, 0, 0, clampf(-3.0 * error, -0.5, 0.5)))
+			await physics_frame
+			if absf(error) < 0.0002: break
+		chassis.set_equipment_commands_for_test(Vector4.ZERO)
+		for tick in 16: await physics_frame
+	if label in ["extended", "curled"]:
+		await _drive_joint(chassis, runtime, 1)
+		await _drive_joint(chassis, runtime, 2)
+		if label == "curled":
+			await _drive_joint(chassis, runtime, 3)
 	if side_deg != 0.0:
 		var presentation := scene.get_node("MotionPresentation") as MotionPresentation
 		var axis_id := "boom_fold" if model_id == "sy155w" else "boom_swing"
@@ -95,6 +124,11 @@ func _capture_case(label: String, joint_index: int, side_deg: float = 0.0) -> vo
 			_fail("telemetry model/version does not match active presentation")
 	packets.append({"label": label, "model": model_id, "packet_hex": packet.hex_encode(), "side_deg": side_deg})
 	_assert_checkpoint(label, scene, snapshot, packet, side_deg == 0.0)
+	if OS.get_environment("CAN_ELEVATION_CAPTURE") == "1":
+		if not session.request_coupler_switch("rigid"):
+			_fail("rigid mount failed")
+		var rigid: PackedByteArray = bridge.call("_build_packet", Time.get_ticks_msec())
+		packets[-1]["rigid_packet_hex"] = rigid.hex_encode()
 	helper.release_product_after_capture(scene)
 	await _free_scene(scene)
 
@@ -145,6 +179,17 @@ func _assert_checkpoint(
 	for value in snapshot.get("kinematic_frames", []):
 		var row := value as Dictionary
 		authoritative[String(row.get("name", ""))] = row.get("transform", Transform3D.IDENTITY)
+	# The promoted bodywork keeps its authored slew and boom mount positions.
+	# Check those positions against the asset contract while retaining independent
+	# post-step orientations for every authority link.
+	if model_id == "sy135":
+		var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://resources/visual/sy135neo_visual_manifest.json"))
+		for child in FRAME_NAMES.slice(1):
+			var spec: Dictionary = manifest.local_kinematics.frame_contracts[child]
+			var xyz: Array = spec.parent_local_position
+			var transform: Transform3D = authoritative[child]
+			transform.origin = authoritative[spec.parent_frame] * Vector3(xyz[0], xyz[1], xyz[2])
+			authoritative[child] = transform
 	var presentation := scene.get_node("MotionPresentation") as MotionPresentation
 	var buffer := StreamPeerBuffer.new()
 	var packet_quats: Dictionary = {}

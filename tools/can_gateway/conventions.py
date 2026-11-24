@@ -77,6 +77,8 @@ class TelemetrySample:
     track_left_mps: float
     track_right_mps: float
     model_id: str | None = None
+    tool_code: int = 0
+    scene_tooth_y: float | None = None
 
 
 def parse_packet(data: bytes) -> TelemetrySample | None:
@@ -88,9 +90,12 @@ def parse_packet(data: bytes) -> TelemetrySample | None:
         return None
     values = layout.unpack(data)
     magic, version, _flags = values[0], values[1], values[2]
-    if magic != PACKET_MAGIC or version not in (PACKET_VERSION, MODEL_PACKET_VERSION, ARTICULATED_PACKET_VERSION):
+    guidance_only = magic == int.from_bytes(b"ELV1", "little") and version == MODEL_PACKET_VERSION and values[3] == 4
+    if (magic != PACKET_MAGIC and not guidance_only) or version not in (PACKET_VERSION, MODEL_PACKET_VERSION, ARTICULATED_PACKET_VERSION):
         return None
     model_id = PACKET_MODELS.get(values[3]) if version != PACKET_VERSION else None
+    if guidance_only:
+        model_id = "sy205"
     if version != PACKET_VERSION and model_id is None:
         return None
     if articulated != (model_id == "sy155w"):
@@ -111,6 +116,8 @@ def parse_packet(data: bytes) -> TelemetrySample | None:
         track_left_mps=tail[1],
         track_right_mps=tail[2],
         model_id=model_id,
+        tool_code=_flags & 127 if version != PACKET_VERSION else 0,
+        scene_tooth_y=tail[3] if version != PACKET_VERSION and _flags & 128 and math.isfinite(tail[3]) else None,
     )
     # Shape and tick type are guaranteed by PACKET_STRUCT. Only consumed
     # physical values need an ingress check; reserved floats are ignored.

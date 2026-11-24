@@ -72,7 +72,7 @@ from dbc_engine import (
     load_protocol_codec,
     model_dbc_subdir,
 )
-from elevation_guidance import tooth_elevation_m
+from elevation_guidance import physical_tool_elevation, tooth_elevation_m
 from encoders.ruifen_imu import RUFINEN_IDS
 from encoders.travel_pilot import encode_travel_frame
 from gateway_runtime import (
@@ -1345,6 +1345,19 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
             if scoped and last_producer_tick is not None and sample.tick_ms <= last_producer_tick:
                 continue
             requested_model = sample.model_id or args.model
+            if sample.model_id == "sy205":
+                # Guidance-only packets cannot select a CAN codec or emit CAN frames.
+                if elevation_state.model_id != requested_model or elevation_state.tool_code != sample.tool_code:
+                    elevation_state = ElevationGuidanceState(requested_model)
+                    elevation_state.tool_code = sample.tool_code
+                elevation_state.scene_tooth_y = sample.scene_tooth_y
+                if sample.tool_code in (0, 1):
+                    elevation_state.update(physical_tool_elevation(sample), time.monotonic())
+                else:
+                    elevation_state.invalidate("当前属具没有标准斗齿尖标定")
+                if scoped:
+                    last_producer_tick = sample.tick_ms
+                continue
             if requested_model != current_model:
                 try:
                     next_protocol = protocol_codec(requested_model)
@@ -1393,13 +1406,21 @@ def run(args: argparse.Namespace, qml_mapper: QmlCanMapper | None = None) -> int
                 # Preserve legacy receive-activity semantics. Registered peers
                 # publish freshness only after projection/encoding succeeds.
                 last_godot_telemetry_s = sample_received_s
-            if elevation_mapper is None:
+            if elevation_state.model_id != current_model or elevation_state.tool_code != sample.tool_code:
+                elevation_state = ElevationGuidanceState(current_model)
+                elevation_state.tool_code = sample.tool_code
+            elevation_state.scene_tooth_y = sample.scene_tooth_y
+            if sample.tool_code not in (0, 1):
+                elevation_state.invalidate("当前属具没有标准斗齿尖标定")
+            elif current_model == "sy155w" and (sample.tool_code == 1 or sample.scene_tooth_y is not None):
+                elevation_state.update(physical_tool_elevation(sample), sample_received_s)
+            elif elevation_mapper is None:
                 elevation_state.invalidate("当前机型没有可用的高程标定配置")
             else:
                 try:
                     projection = elevation_mapper.project(sample)
                     elevation_state.update(
-                        tooth_elevation_m(projection, elevation_mapper.profile),
+                        tooth_elevation_m(projection, elevation_mapper.profile, sample.tool_code == 1),
                         sample_received_s,
                     )
                 except (CalibrationError, QmlMappingError, ValueError) as exc:
@@ -1855,7 +1876,7 @@ def run_with_injection(
             except TimeoutError:
                 continue
             sample = parse_packet(data)
-            if sample is None:
+            if sample is None or sample.model_id == "sy205":
                 continue
             try:
                 emit_frames(

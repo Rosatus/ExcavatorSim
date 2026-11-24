@@ -1,0 +1,308 @@
+[
+  {
+    "pose": "neutral",
+    "rigid": false,
+    "gateway_m": 0.0,
+    "scene_m": 0.0,
+    "ict_m": 0.0,
+    "ict_bucket_deg": 130.00992,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 18.21,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989147
+    }
+  },
+  {
+    "pose": "neutral",
+    "rigid": true,
+    "gateway_m": 0.0,
+    "scene_m": 0.0,
+    "ict_m": 0.0,
+    "ict_bucket_deg": 310.00992,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 18.21,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989147
+    }
+  },
+  {
+    "pose": "swing_joint_positive",
+    "rigid": false,
+    "gateway_m": 2.2e-05,
+    "scene_m": 2e-05,
+    "ict_m": 1.1e-05,
+    "ict_bucket_deg": 130.00992,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 18.21,
+      "heading_deg": 76.6273755207963,
+      "gnss_altitude_m": 3.9891579999999998
+    }
+  },
+  {
+    "pose": "swing_joint_positive",
+    "rigid": true,
+    "gateway_m": 2.2e-05,
+    "scene_m": 2e-05,
+    "ict_m": 1.1e-05,
+    "ict_bucket_deg": 310.00992,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 18.21,
+      "heading_deg": 76.6273755207963,
+      "gnss_altitude_m": 3.9891579999999998
+    }
+  },
+  {
+    "pose": "boom_joint_positive",
+    "rigid": false,
+    "gateway_m": 1.115407,
+    "scene_m": 1.103251,
+    "ict_m": 1.115379,
+    "ict_bucket_deg": 129.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 48.65,
+      "arm_imu_deg": -43.74,
+      "bucket_imu_deg": 31.06,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989222
+    }
+  },
+  {
+    "pose": "boom_joint_positive",
+    "rigid": true,
+    "gateway_m": 1.123048,
+    "scene_m": 1.110892,
+    "ict_m": 1.188897,
+    "ict_bucket_deg": 309.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 48.65,
+      "arm_imu_deg": -43.74,
+      "bucket_imu_deg": 31.06,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989222
+    }
+  },
+  {
+    "pose": "arm_joint_positive",
+    "rigid": false,
+    "gateway_m": 0.357001,
+    "scene_m": 0.3523,
+    "ict_m": 0.357169,
+    "ict_bucket_deg": 129.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -43.03,
+      "bucket_imu_deg": 31.77,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989146
+    }
+  },
+  {
+    "pose": "arm_joint_positive",
+    "rigid": true,
+    "gateway_m": 0.365353,
+    "scene_m": 0.360651,
+    "ict_m": 0.430922,
+    "ict_bucket_deg": 309.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -43.03,
+      "bucket_imu_deg": 31.77,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989146
+    }
+  },
+  {
+    "pose": "bucket_joint_positive",
+    "rigid": false,
+    "gateway_m": -0.041227,
+    "scene_m": -0.041078,
+    "ict_m": -0.041198,
+    "ict_bucket_deg": 143.9676,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 29.32,
+      "heading_deg": 90.64765276764754,
+      "gnss_altitude_m": 3.9891829999999997
+    }
+  },
+  {
+    "pose": "bucket_joint_positive",
+    "rigid": true,
+    "gateway_m": -0.032468,
+    "scene_m": -0.03232,
+    "ict_m": 0.032509,
+    "ict_bucket_deg": 323.9676,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 29.32,
+      "heading_deg": 90.64765276764754,
+      "gnss_altitude_m": 3.9891829999999997
+    }
+  },
+  {
+    "pose": "lowered",
+    "rigid": false,
+    "gateway_m": -0.170215,
+    "scene_m": -0.168346,
+    "ict_m": -0.170315,
+    "ict_bucket_deg": 129.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 33.82,
+      "arm_imu_deg": -58.57,
+      "bucket_imu_deg": 16.23,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.9891959999999997
+    }
+  },
+  {
+    "pose": "lowered",
+    "rigid": true,
+    "gateway_m": -0.170505,
+    "scene_m": -0.168637,
+    "ict_m": -0.193219,
+    "ict_bucket_deg": 309.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 33.82,
+      "arm_imu_deg": -58.57,
+      "bucket_imu_deg": 16.23,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.9891959999999997
+    }
+  },
+  {
+    "pose": "extended",
+    "rigid": false,
+    "gateway_m": 2.127199,
+    "scene_m": 2.103762,
+    "ict_m": 2.127508,
+    "ict_bucket_deg": 129.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 53.85,
+      "arm_imu_deg": -24.98,
+      "bucket_imu_deg": 49.82,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.98921
+    }
+  },
+  {
+    "pose": "extended",
+    "rigid": true,
+    "gateway_m": 2.163043,
+    "scene_m": 2.139606,
+    "ict_m": 2.072923,
+    "ict_bucket_deg": 309.99709,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 53.85,
+      "arm_imu_deg": -24.98,
+      "bucket_imu_deg": 49.82,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.98921
+    }
+  },
+  {
+    "pose": "curled",
+    "rigid": false,
+    "gateway_m": 2.730415,
+    "scene_m": 2.701591,
+    "ict_m": 2.730596,
+    "ict_bucket_deg": 143.95528,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 53.85,
+      "arm_imu_deg": -15.99,
+      "bucket_imu_deg": 69.92,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989214
+    }
+  },
+  {
+    "pose": "curled",
+    "rigid": true,
+    "gateway_m": 2.823976,
+    "scene_m": 2.795152,
+    "ict_m": 2.162376,
+    "ict_bucket_deg": 323.95528,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 53.85,
+      "arm_imu_deg": -15.99,
+      "bucket_imu_deg": 69.92,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989214
+    }
+  },
+  {
+    "pose": "return_zero",
+    "rigid": false,
+    "gateway_m": -1e-05,
+    "scene_m": -1.1e-05,
+    "ict_m": 4e-05,
+    "ict_bucket_deg": 130.00992,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 18.21,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989187
+    }
+  },
+  {
+    "pose": "return_zero",
+    "rigid": true,
+    "gateway_m": -8e-06,
+    "scene_m": -9e-06,
+    "ict_m": 4e-05,
+    "ict_bucket_deg": 310.00992,
+    "decoded_input": {
+      "body_imu_roll_deg": -0.43,
+      "body_imu_pitch_deg": 0.05999999999994543,
+      "boom_imu_deg": 35.8,
+      "arm_imu_deg": -56.6,
+      "bucket_imu_deg": 18.21,
+      "heading_deg": 90.66484150150147,
+      "gnss_altitude_m": 3.989187
+    }
+  }
+]

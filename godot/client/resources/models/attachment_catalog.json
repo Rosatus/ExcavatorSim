@@ -54,6 +54,12 @@
         }
       },
       "hidden_frame": "bucket_link"
+    },
+    {
+      "coupler_id": "rigid",
+      "display_name": "刚性快换",
+      "kind": "rigid",
+      "scene": "res://resources/attachments/rigid_coupler.tscn"
     }
   ],
   "tools": [
@@ -62,7 +68,8 @@
       "display_name": "标准铲斗",
       "kind": "native",
       "supported_couplers": [
-        "none"
+        "none",
+        "rigid"
       ]
     },
     {

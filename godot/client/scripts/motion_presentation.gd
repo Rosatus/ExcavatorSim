@@ -321,6 +321,26 @@ func native_tool_available() -> bool:
 	return String(_manifest.get("runtime_policy", {}).get("native_tool", "")) != "none"
 
 
+## Guidance must not borrow the native bucket geometry for a tool without a
+## cutting-edge contract (e.g. an empty coupler or non-bucket attachment).
+func get_measurable_cutting_edge() -> Dictionary:
+	if not _attachment_id.is_empty():
+		return (_attachment_contract.get("proxies", {}).get("cutting_edge", {}) as Dictionary).duplicate(true)
+	if not native_tool_available():
+		return {}
+	return (_soil_contract.get("proxies", {}).get("cutting_edge", {}) as Dictionary).duplicate(true)
+
+
+## Scene witness sampled at the same physics tick as gateway telemetry.
+func center_tooth_world() -> Variant:
+	var edge := get_measurable_cutting_edge()
+	var center: Array = edge.get("center_godot", [])
+	var frame := get_soil_frame_node(String(edge.get("frame", "bucket_link")))
+	if frame == null or center.size() != 3:
+		return null
+	return frame.to_global(Vector3(center[0], center[1], center[2]))
+
+
 func get_soil_contract() -> Dictionary:
 	if not _attachment_contract.is_empty():
 		return _attachment_contract.duplicate(true)

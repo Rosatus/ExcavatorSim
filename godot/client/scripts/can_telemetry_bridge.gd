@@ -969,15 +969,19 @@ func _resolve_once() -> void:
 func _build_packet(tick_ms: int) -> PackedByteArray:
 	_send_buffer.clear()
 	var active_model: String = _presentation.get_active_model_id()
+	var elevation_only := active_model == "sy205"
 	# Unsupported rigs must never be transmitted with another machine's layout.
-	if not TELEMETRY_MODELS.has(active_model):
+	if not TELEMETRY_MODELS.has(active_model) and not elevation_only:
 		return PackedByteArray()
 	var header := StreamPeerBuffer.new()
 	header.big_endian = false
-	header.put_32(TELEMETRY_MAGIC)
+	header.put_32(0x31564c45 if elevation_only else TELEMETRY_MAGIC)
 	header.put_8(3 if active_model == "sy155w" else TELEMETRY_VERSION)
-	header.put_8(0)
-	header.put_16(TELEMETRY_MODELS[active_model])
+	var attachment := String(_presentation.get_active_attachment_id()) if _presentation.has_method("get_active_attachment_id") else ""
+	var tool_code := 0 if attachment in ["", "none+standard_bucket"] else (1 if attachment == "rigid+standard_bucket" else 2)
+	var scene_tooth: Variant = _presentation.center_tooth_world() if _presentation.has_method("center_tooth_world") else null
+	header.put_8(tool_code | (128 if scene_tooth != null else 0))
+	header.put_16(4 if elevation_only else TELEMETRY_MODELS[active_model])
 	header.put_64(tick_ms)
 	_send_buffer.append_array(header.data_array)
 
@@ -1000,7 +1004,7 @@ func _build_packet(tick_ms: int) -> PackedByteArray:
 	var swing_rad := _swing_angle_rad()
 	var speeds := _track_speeds()
 	_send_buffer.append_array(_pack_floats([
-		swing_rad, speeds.x, speeds.y, 0.0, 0.0,
+		swing_rad, speeds.x, speeds.y, scene_tooth.y if scene_tooth != null else 0.0, 0.0,
 	]))
 	return _send_buffer
 

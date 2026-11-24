@@ -89,12 +89,12 @@ class ElevationProcessTest(unittest.TestCase):
                                 self.fail("gateway did not start")
                             time.sleep(0.03)
                     self.assertFalse(status["recording"])
-                    def send_until(height, predicate):
+                    def send_until(height, predicate, packet=telemetry):
                         deadline = time.monotonic() + 3
                         tick = 1000
                         while time.monotonic() < deadline:
                             tick += 20
-                            sender.sendto(telemetry(tick, height), ("127.0.0.1", udp_port))
+                            sender.sendto(packet(tick, height), ("127.0.0.1", udp_port))
                             time.sleep(0.03)
                             reading = request_json(base + "/api/v1/status")["status"]["elevation_guidance"]
                             if predicate(reading):
@@ -109,6 +109,31 @@ class ElevationProcessTest(unittest.TestCase):
                     stale = request_json(base + "/api/v1/status")["status"]["elevation_guidance"]
                     self.assertFalse(stale["valid"])
                     self.assertIsNone(stale["relative_elevation_m"])
+                    def mounted(tick, height):
+                        packet = bytearray(telemetry(tick, height))
+                        struct.pack_into("<BBH", packet, 4, 2, 0x81, 1)
+                        struct.pack_into("<f", packet, len(packet) - 8, height + 0.5)
+                        return packet
+
+                    mounted_state = send_until(1.25, lambda x: x["valid"] and x["tool_code"] == 1, mounted)
+                    self.assertNotEqual(mounted_state["instance_id"], first["instance_id"])
+                    self.assertFalse(mounted_state["calibrated"])
+                    request_json(base + "/api/v1/elevation/calibrate", "POST", {"instance_id": mounted_state["instance_id"]})
+                    raised = send_until(2.0, lambda x: x.get("scene_relative_m") == 0.75, mounted)
+                    self.assertAlmostEqual(raised["relative_elevation_m"], 0.75, places=5)
+                    self.assertEqual(raised["scene_reference_y"], 1.75)
+
+                    def guidance_only(tick, height):
+                        packet = mounted(tick, height)
+                        packet[:4] = b"ELV1"
+                        struct.pack_into("<H", packet, 6, 4)
+                        return packet
+
+                    sy205_state = send_until(0, lambda x: x["model_id"] == "sy205", guidance_only)
+                    self.assertTrue(sy205_state["valid"])
+                    self.assertFalse(sy205_state["calibrated"])
+                    restored = send_until(0, lambda x: x["model_id"] == "sy135")
+                    self.assertFalse(restored["calibrated"])
                 finally:
                     sender.sendto(build_control(CMD_SHUTDOWN), ("127.0.0.1", udp_port))
                     sender.close()

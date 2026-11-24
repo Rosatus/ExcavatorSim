@@ -1,0 +1,60 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Steel"]
+albedo_color = Color(0.23, 0.28, 0.31, 1)
+metallic = 0.65
+roughness = 0.53
+
+[sub_resource type="BoxMesh" id="Plate"]
+material = SubResource("Steel")
+size = Vector3(0.042, 0.46, 0.30)
+
+[sub_resource type="StandardMaterial3D" id="PinSteel"]
+albedo_color = Color(0.6, 0.63, 0.66, 1)
+metallic = 0.8
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="Pin"]
+material = SubResource("PinSteel")
+top_radius = 0.036
+bottom_radius = 0.036
+height = 0.48
+radial_segments = 16
+
+[node name="RigidCoupler" type="Node3D"]
+
+[node name="Left" type="MeshInstance3D" parent="."]
+position = Vector3(-0.195, 0.1875, -0.1)
+mesh = SubResource("Plate")
+
+[node name="Right" type="MeshInstance3D" parent="."]
+position = Vector3(0.195, 0.1875, -0.1)
+mesh = SubResource("Plate")
+
+[node name="QA" type="Node3D" parent="."]
+position = Vector3(0, 0, 0)
+
+[node name="Pin" type="MeshInstance3D" parent="QA"]
+rotation = Vector3(0, 0, 1.57079633)
+mesh = SubResource("Pin")
+
+[node name="QB" type="Node3D" parent="."]
+position = Vector3(0, 0, -0.2)
+
+[node name="Pin" type="MeshInstance3D" parent="QB"]
+rotation = Vector3(0, 0, 1.57079633)
+mesh = SubResource("Pin")
+
+[node name="QC" type="Node3D" parent="."]
+position = Vector3(0, 0.375, -0.2)
+
+[node name="Pin" type="MeshInstance3D" parent="QC"]
+rotation = Vector3(0, 0, 1.57079633)
+mesh = SubResource("Pin")
+
+[node name="QD" type="Node3D" parent="."]
+position = Vector3(0, 0.375, 0)
+
+[node name="Pin" type="MeshInstance3D" parent="QD"]
+rotation = Vector3(0, 0, 1.57079633)
+mesh = SubResource("Pin")

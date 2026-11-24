@@ -132,7 +132,7 @@ def run_smoke(executable: Path) -> None:
     executable = executable.resolve()
     if not executable.is_file():
         raise FileNotFoundError(f"frozen Gateway is missing: {executable}")
-    dbc_files = sorted((executable.parent / "dbc").glob("*.dbc"))
+    dbc_files = sorted((executable.parent / "dbc").rglob("*.dbc"))
     if len(dbc_files) < 2:
         raise RuntimeError("adjacent Gateway DBC directory is incomplete")
     for model in ("sy135", "sy80u", "sy155w"):

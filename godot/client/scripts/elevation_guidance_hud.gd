@@ -20,19 +20,22 @@ var _calibrate_pending := false
 var _last_status_ms := -1
 var _instance_id := ""
 var _snapshot: Dictionary = {}
+var _tooth_marker: MeshInstance3D
+var _datum_plate: MeshInstance3D
+var _presentation: MotionPresentation
 
 
 func _ready() -> void:
 	name = "ElevationGuidanceHUD"
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	custom_minimum_size = Vector2(300, 340)
+	custom_minimum_size = Vector2(268, 0)
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	offset_left = -324
-	offset_right = -24
+	offset_left = -288
+	offset_right = -20
 	offset_top = 96
-	offset_bottom = 436
+	offset_bottom = 96
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
+	box.add_theme_constant_override("separation", 5)
 	add_child(box)
 	var header := HBoxContainer.new()
 	box.add_child(header)
@@ -45,17 +48,17 @@ func _ready() -> void:
 	_state.add_theme_font_size_override("font_size", 13)
 	header.add_child(_state)
 	var caption := Label.new()
-	caption.text = "齿尖 · 相对基准高度"
+	caption.text = "中心齿尖相对高程"
 	caption.add_theme_font_size_override("font_size", 14)
 	caption.add_theme_color_override("font_color", Color("9cabbc"))
 	box.add_child(caption)
 	_value = Label.new()
 	_value.text = "— m"
-	_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_value.add_theme_font_size_override("font_size", 42)
 	box.add_child(_value)
 	_gauge = DatumGauge.new()
-	_gauge.custom_minimum_size = Vector2(260, 96)
+	_gauge.custom_minimum_size = Vector2(224, 32)
 	_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(_gauge)
 	_detail = Label.new()
@@ -63,13 +66,13 @@ func _ready() -> void:
 	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_detail.add_theme_font_size_override("font_size", 15)
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail.custom_minimum_size = Vector2(260, 44)
+	_detail.custom_minimum_size = Vector2(224, 22)
 	box.add_child(_detail)
 	_calibrate = Button.new()
 	_calibrate.name = "HeightCalibrate"
-	_calibrate.text = "高度校准"
+	_calibrate.text = "以当前齿尖置零"
 	_calibrate.tooltip_text = "将当前齿尖位置设为 0.000 m 基准；再次点击可重新设定"
-	_calibrate.custom_minimum_size.y = 42
+	_calibrate.custom_minimum_size.y = 34
 	_calibrate.disabled = true
 	_calibrate.pressed.connect(_on_calibrate_pressed)
 	box.add_child(_calibrate)
@@ -82,11 +85,67 @@ func _ready() -> void:
 	add_child(_calibrate_request)
 	_calibrate_request.request_completed.connect(_on_calibrate_completed)
 	_bridge = get_node_or_null("/root/CanTelemetryBridge")
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.035
+	sphere.height = 0.07
+	_tooth_marker = _world_marker(sphere, Color("ffca67"))
+	var plane := BoxMesh.new()
+	plane.size = Vector3(1.2, 0.009, 1.2)
+	_datum_plate = _world_marker(plane, Color(0.15, 0.75, 0.9, 0.33))
 	set_theme_variant(GameSkin.VARIANT_DEBUG)
 	hide()
 
 
-func set_theme_variant(variant: String) -> void:
+func _world_marker(shape: Mesh, color: Color) -> MeshInstance3D:
+	var marker := MeshInstance3D.new()
+	marker.mesh = shape
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.no_depth_test = shape is SphereMesh
+	material.albedo_color = color
+	marker.material_override = material
+	add_child(marker)
+	marker.hide()
+	return marker
+
+
+func _update_world_marks() -> void:
+	_tooth_marker.hide()
+	_datum_plate.hide()
+	if not guidance_enabled or not is_visible_in_tree() or _calibrate.disabled:
+		return
+	if not is_instance_valid(_presentation):
+		var scene := get_tree().current_scene
+		if scene != null:
+			_presentation = scene.get_node_or_null("MotionPresentation") as MotionPresentation
+	if _presentation == null:
+		return
+	var point: Variant = _presentation.center_tooth_world()
+	if not _snapshot_matches_model(_snapshot):
+		return
+	var reference: Variant = _snapshot.get("scene_reference_y")
+	if point == null:
+		return
+	_tooth_marker.global_position = point
+	_tooth_marker.show()
+	if reference == null or not _gauge.has_reading:
+		return
+	_datum_plate.global_position = Vector3(point.x, reference, point.z)
+	_datum_plate.show()
+
+
+func _snapshot_matches_model(reading: Dictionary) -> bool:
+	if not is_instance_valid(_presentation):
+		return true
+	var model := _presentation.get_active_model_id()
+	var attachment := _presentation.get_active_attachment_id()
+	var tool := 0 if attachment in ["", "none+standard_bucket"] else (1 if attachment == "rigid+standard_bucket" else 2)
+	return String(reading.get("model_id", model)) == model and int(reading.get("tool_code", 0)) == tool
+
+
+func set_theme_variant(_variant: String) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("101923f5")
 	style.border_color = Color("344454")
@@ -104,8 +163,8 @@ func set_theme_variant(variant: String) -> void:
 		_value.add_theme_color_override("font_color", Color("f3f7fc"))
 	if _calibrate != null:
 		var button_style := StyleBoxFlat.new()
-		button_style.bg_color = GameSkin.accent_for(variant).darkened(0.65)
-		button_style.border_color = GameSkin.accent_for(variant)
+		button_style.bg_color = Color("203747")
+		button_style.border_color = Color("50778a")
 		button_style.set_border_width_all(1)
 		button_style.set_corner_radius_all(6)
 		_calibrate.add_theme_stylebox_override("normal", button_style)
@@ -134,6 +193,7 @@ func set_guidance_enabled(enabled: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_world_marks()
 	if not guidance_enabled:
 		return
 	if _bridge == null or not _bridge.is_gateway_online():
@@ -179,6 +239,9 @@ func _on_status_completed(result: int, code: int, _headers: PackedStringArray, b
 
 func apply_guidance_snapshot(snapshot: Dictionary) -> void:
 	_snapshot = snapshot.duplicate(true)
+	if not _snapshot_matches_model(snapshot):
+		_set_unavailable("等待当前机型与属具的高程数据")
+		return
 	_calibrate.disabled = not bool(snapshot.get("valid", false)) or _calibrate_pending
 	if not bool(snapshot.get("valid", false)):
 		_set_unavailable(_guidance_error_copy(String(snapshot.get("error", ""))))
@@ -198,7 +261,8 @@ func apply_guidance_snapshot(snapshot: Dictionary) -> void:
 	var tint := Color("63d6b0") if height == 0.0 else (Color("6fc5ff") if height > 0 else Color("ffc477"))
 	_set_indicator("已校准", tint, true, height)
 	_value.text = "%+.3f m" % height
-	_detail.text = "高于基准" if float(relative) > 0.0005 else ("低于基准" if float(relative) < -0.0005 else "位于基准高度")
+	var scene_relative: Variant = snapshot.get("scene_relative_m")
+	_detail.text = "场景测点   %+.3f m" % float(scene_relative) if scene_relative != null else "相对置零基准"
 
 
 func _set_unavailable(message: String) -> void:
@@ -209,6 +273,8 @@ func _set_unavailable(message: String) -> void:
 
 
 static func _guidance_error_copy(error: String) -> String:
+	if "标准斗" in error:
+		return error
 	if "m_lFQ2" in error:
 		return "当前机型缺少第二臂段长度标定"
 	if "SY155W" in error or "does not support" in error:
@@ -273,20 +339,18 @@ class DatumGauge extends Control:
 	var tint := Color("aab8c8")
 
 	func _draw() -> void:
+		var middle := size.x * 0.5
+		var y := 9.0
 		var font := ThemeDB.fallback_font
-		var mid := size.y * 0.5
-		var x := size.x * 0.5
-		var muted := Color("76899e")
-		draw_line(Vector2(x, 8), Vector2(x, size.y - 8), Color("344454"), 2)
-		for i in range(-2, 3):
-			var y := mid + i * 18
-			draw_line(Vector2(x - 5, y), Vector2(x + 5, y), muted, 1)
-		draw_dashed_line(Vector2(8, mid), Vector2(size.x - 8, mid), muted, 1, 5)
-		draw_string(font, Vector2(8, mid - 7), "基准 0", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, muted)
-		draw_string(font, Vector2(8, 15), "+1 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, muted)
-		draw_string(font, Vector2(8, size.y - 3), "−1 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, muted)
+		draw_string(font, Vector2(2, 30), "−1 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("91a9b8"))
+		draw_string(font, Vector2(middle - 3, 30), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("91a9b8"))
+		draw_string(font, Vector2(size.x - 29, 30), "+1 m", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("91a9b8"))
+		draw_line(Vector2(3, y), Vector2(size.x - 3, y), Color("526578"), 2)
+		for index in range(9):
+			var x := lerpf(3, size.x - 3, index / 8.0)
+			var tick := 8.0 if index == 4 else 3.0
+			draw_line(Vector2(x, y - tick), Vector2(x, y + tick), Color("92a6b5"), 1)
 		if has_reading:
-			var y := mid - clampf(height_m, -1.0, 1.0) * 36
-			draw_line(Vector2(x, mid), Vector2(x, y), tint, 4)
-			draw_colored_polygon(PackedVector2Array([Vector2(x - 9, y), Vector2(x, y - 6), Vector2(x + 9, y), Vector2(x, y + 6)]), tint)
-			draw_string(font, Vector2(x + 16, y + 5), "齿尖" if absf(height_m) <= 1.0 else "齿尖 · 超出刻度", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tint)
+			var x := middle + clampf(height_m, -1.0, 1.0) * (middle - 3.0)
+			draw_line(Vector2(middle, y), Vector2(x, y), tint, 3)
+			draw_circle(Vector2(x, y), 4, tint)

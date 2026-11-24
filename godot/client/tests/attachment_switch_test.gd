@@ -68,7 +68,7 @@ func _run() -> void:
 	if _check(tool_ids.has("standard_bucket") and tool_ids.has("gb12") and tool_ids.has("no_tool"),
 			"catalog tool ids incomplete: %s" % [tool_ids]) != 0:
 		return _finish(host, 1)
-	if _check(rig.tool_supported_couplers("standard_bucket") == ["none"]
+	if _check(rig.tool_supported_couplers("standard_bucket") == ["none", "rigid"]
 			and rig.tool_supported_couplers("gb12") == ["xtr13"]
 			and rig.tool_supported_couplers("no_tool") == ["xtr13"],
 			"supported_couplers declarations are wrong") != 0:
@@ -332,7 +332,7 @@ func _run() -> void:
 		return _finish(host, 1)
 	await process_frame
 	await process_frame
-	if _check(presentation.get_active_model_id() == "sy135neo", "sy135neo did not activate") != 0:
+	if _check(presentation.get_active_model_id() == "sy135", "sy135neo did not activate") != 0:
 		return _finish(host, 1)
 	if _check(session.active_coupler_id == "xtr13" and session.active_tool_id == "gb12",
 			"session lost sync after the cross-model remount: %s+%s" % [session.active_coupler_id, session.active_tool_id]) != 0:
@@ -353,6 +353,25 @@ func _run() -> void:
 	if _check(neo_restored, "native bucket visuals were not restored on sy135neo") != 0:
 		return _finish(host, 1)
 
+	for model in ["sy135", "sy80u", "sy155w", "sy205"]:
+		if not session.request_model_switch(model) or not session.request_coupler_switch("rigid"):
+			push_error("Rigid mount failed for %s: %s" % [model, session.last_error])
+			return _finish(host, 1)
+		var frame := presentation.get_frame_node("bucket_link")
+		var rigid_socket := rig.active_tool_node()
+		if _check(rigid_socket != null and is_equal_approx(frame.to_local(rigid_socket.global_position).length(), 0.2)
+				and presentation.center_tooth_world() != null and not rig.is_tiltrotator_active(),
+				"Rigid socket or tooth geometry failed for " + model) != 0:
+			return _finish(host, 1)
+		var mount_root := rigid_socket.get_parent() as Node3D
+		for pair in [["QA", "QB", 0.2], ["QB", "QC", 0.375], ["QC", "QD", 0.2], ["QD", "QA", 0.375], ["QA", "QC", 0.425]]:
+			var start := mount_root.get_node(pair[0]) as Node3D
+			var finish := mount_root.get_node(pair[1]) as Node3D
+			if _check(is_equal_approx(start.position.distance_to(finish.position), pair[2]), "ICT pin dimensions drifted") != 0:
+				return _finish(host, 1)
+		if not session.request_coupler_switch("none") or presentation.center_tooth_world() == null:
+			push_error("Direct standard bucket failed for " + model)
+			return _finish(host, 1)
 	print("attachment switch contract passed.")
 	_finish(host, 0)
 
