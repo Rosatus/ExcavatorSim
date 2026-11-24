@@ -164,7 +164,10 @@ func _run() -> void:
 	bridge._producer_session._next_send_ms = 0
 	var paused_packets := await _receive()
 	_check(paused_packets.has(_wrapped(PackedByteArray(), first_token, 2)), "paused session sends keepalive")
-	_check(bridge.telemetry_attempts == attempts, "paused session emits no samples")
+	_check(bridge.telemetry_attempts > attempts, "paused session continues samples")
+	_check(paused_packets.has(_wrapped(PackedByteArray([1, 2, 3]), first_token)), "paused telemetry reaches UDP peer")
+	_check(bridge._track_speeds() == Vector2.ZERO, "paused track speeds are zero")
+	attempts = bridge.telemetry_attempts
 	paused = false
 	OS.set_environment("EXCAVATOR_LAUNCHER_MODE", "demo")
 	OS.set_environment("EXCAVATOR_DEMO_MODEL", "sy135neo")

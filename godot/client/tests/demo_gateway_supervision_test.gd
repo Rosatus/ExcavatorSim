@@ -17,7 +17,7 @@ class BridgeProbe extends "res://scripts/can_telemetry_bridge.gd":
 		return controls.size()
 
 class ProductStub extends Node:
-	var active_model_id := "sy135"
+	var active_model_id := "sy205"
 
 
 func _init() -> void:
@@ -74,12 +74,25 @@ func _run() -> void:
 	root.add_child(product)
 	bridge._physics_process(0.1)
 	_check(bridge.telemetry_attempts == 0, "wrong demo model emits no telemetry")
-	product.active_model_id = "sy135neo"
+	product.active_model_id = "sy135"
 	bridge._physics_process(0.1)
 	_check(bridge.telemetry_attempts == 1, "matching demo model permits telemetry")
 
-	product.free()
 	paused = true
+	for mode in ["demo", "can"]:
+		OS.set_environment("EXCAVATOR_LAUNCHER_MODE", mode)
+		var before := bridge.telemetry_attempts
+		bridge._physics_process(0.1)
+		_check(bridge.telemetry_attempts > before, "paused managed mode continues telemetry: " + mode)
+		_check(bridge._track_speeds() == Vector2.ZERO, "paused machine reports stationary tracks")
+	bridge._externally_managed = false
+	var before_direct := bridge.telemetry_attempts
+	bridge._physics_process(0.1)
+	_check(bridge.telemetry_attempts > before_direct, "paused standalone continues telemetry")
+	bridge._externally_managed = true
+	OS.set_environment("EXCAVATOR_LAUNCHER_MODE", "demo")
+	var before_missing := bridge.telemetry_attempts
+	product.free()
 	bridge._last_heartbeat_ms = Time.get_ticks_msec() - bridge.HEARTBEAT_TIMEOUT_MS - 1
 	# Keep transport registered while testing the distinct legacy ICT deadline.
 	bridge._producer_session.mode = "scoped"
@@ -91,7 +104,7 @@ func _run() -> void:
 	_check(not bridge._ict_handshake_connected, "paused demo without scene expires stale handshake")
 	_check(not bridge.is_ict_connecting() and not bridge.is_ict_requested(), "paused demo expires pending ICT")
 	_check(bridge.controls == [bridge.CMD_ICT_STOP], "expired ICT sends one compensating stop")
-	_check(bridge.telemetry_attempts == 1, "paused demo emits no telemetry")
+	_check(bridge.telemetry_attempts == before_missing, "paused demo without model emits no telemetry")
 	paused = false
 
 	OS.unset_environment("EXCAVATOR_LAUNCHER_MODE")

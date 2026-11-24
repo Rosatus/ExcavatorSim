@@ -161,10 +161,7 @@ func _physics_process(delta: float) -> void:
 	_service_gateway_lifecycle()
 	_expire_ict_handshake_if_stale()
 	_expire_ict_result_if_stale()
-	if get_tree().paused:
-		# Paused simulation must not publish repeated stale physical samples.
-		_accum = 0.0
-		return
+	# Keep publishing the frozen pose during pause so external CAN stays live.
 	if not _producer_session.ready():
 		_accum = 0.0
 		return
@@ -1019,6 +1016,9 @@ func _swing_angle_rad() -> float:
 
 
 func _track_speeds() -> Vector2:
+	# Physics snapshots retain pre-pause velocity; the paused machine is stationary.
+	if get_tree().paused:
+		return Vector2.ZERO
 	# jolt_authoritative: true track speeds live in the runtime's post-step
 	# snapshot; locomotion_state stays zero on that path. The runtime node is
 	# added to the chassis controller's PARENT (see
