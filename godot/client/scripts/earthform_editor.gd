@@ -54,6 +54,7 @@ var _dimensions := VBoxContainer.new()
 var _profile_box := VBoxContainer.new()
 var _section_title := Label.new()
 var _phase := Label.new()
+var _instructions := PanelContainer.new()
 var _step_back := Button.new()
 var _edit_section := Button.new()
 var _tail := CheckButton.new()
@@ -185,10 +186,7 @@ func _exit_tree() -> void:
 
 func _build_panel() -> void:
 	add_child(_panel)
-	var style := GameSkin.box(Color("19231f"), 9, 16)
-	style.set_border_width_all(1)
-	style.border_color = Color("505c51")
-	_panel.add_theme_stylebox_override("panel", style)
+	_panel.add_theme_stylebox_override("panel", GameSkin.instrument_plate(16))
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 6)
 	_panel.add_child(stack)
@@ -199,15 +197,15 @@ func _build_panel() -> void:
 	title.text = "地形编辑"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_override("font", GameSkin.typeface(700))
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", 28)
 	header.add_child(title)
 	for text in ["建沟", "建坡"]:
 		var button := _choice(header, text)
 		button.custom_minimum_size = Vector2(68, 31)
 		button.icon = GameSkin.tool_icon(6 + _tool_buttons.size())
 		button.add_theme_constant_override("icon_max_width", 19)
-		button.add_theme_color_override("icon_pressed_color", Color("233429"))
-		button.add_theme_color_override("icon_hover_pressed_color", Color("233429"))
+		button.add_theme_color_override("icon_pressed_color", GameSkin.INK)
+		button.add_theme_color_override("icon_hover_pressed_color", GameSkin.INK)
 		button.pressed.connect(_select_tool.bind(_tool_buttons.size()))
 		_tool_buttons.append(button)
 	var methods := HBoxContainer.new()
@@ -228,6 +226,7 @@ func _build_panel() -> void:
 	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_box.add_theme_constant_override("separation", 8)
 	scroll.add_child(_box)
+	_box.minimum_size_changed.connect(_layout, CONNECT_DEFERRED)
 	_box.add_child(_profile_box)
 	_box.add_child(_dimensions)
 	_dimensions.add_theme_constant_override("separation", 4)
@@ -242,7 +241,7 @@ func _build_panel() -> void:
 	paper.add_child(drawing)
 	drawing.add_child(_section_title)
 	_section_title.add_theme_color_override("font_color", Section.INK)
-	_section_title.add_theme_font_size_override("font_size", 14)
+	_section_title.add_theme_font_size_override("font_size", 17)
 	_section_title.add_theme_font_override("font", GameSkin.typeface(700))
 	_profile_box.add_theme_constant_override("separation", 4)
 	drawing.add_child(_section)
@@ -292,11 +291,18 @@ func _build_panel() -> void:
 	stack.add_child(HSeparator.new())
 	_phase.add_theme_font_size_override("font_size", 16)
 	_phase.add_theme_font_override("font", GameSkin.typeface(700))
-	_phase.add_theme_color_override("font_color", Color("e9cc91"))
-	stack.add_child(_phase)
+	_phase.add_theme_color_override("font_color", GameSkin.ACCENT)
+	add_child(_instructions)
+	_instructions.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_instructions.add_theme_stylebox_override("panel", GameSkin.instrument_plate(12, 0.93))
+	var guidance := VBoxContainer.new()
+	guidance.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	guidance.add_theme_constant_override("separation", 2)
+	_instructions.add_child(guidance)
+	guidance.add_child(_phase)
 	_hint.add_theme_font_size_override("font_size", 15)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	stack.add_child(_hint)
+	guidance.add_child(_hint)
 	_apply.custom_minimum_size.y = 39
 	_apply.pressed.connect(func():
 		if not _anchored:
@@ -322,7 +328,7 @@ func _build_panel() -> void:
 	_keep_mode.flat = true
 	_keep_mode.pressed.connect(request_exit.bind(false))
 	stack.add_child(_keep_mode)
-	_set_button_style(_apply, Color("edd39b"), Color("26332a"))
+	_set_button_style(_apply, GameSkin.ACCENT, GameSkin.INK)
 	_leave.tooltip_text = "返回并开挖会为本次作业启用铲斗土方作用。"
 	_sidebar.configure([_tool_buttons, _methods, [_edit_section, _step_back, _zoom_section], [_tail], [_fields.length.spin], [_length_lock], [_fields.width.spin],
 		[_fields.depth.spin], [_fields.ratio.spin], [_fields.left_angle.spin], [_fields.right_angle.spin], [_fields.grade.spin], [_stock], [ruler_toggle], [_fit_view, _full_view],
@@ -333,14 +339,14 @@ func _choice(parent: Control, text: String, tab := false) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.toggle_mode = true
-	var pressed := _button_box(Color.TRANSPARENT if tab else Color("cdd6bc"))
+	var pressed := _button_box(Color.TRANSPARENT if tab else Color("aad8f2"))
 	if tab:
 		pressed.border_width_bottom = 2
-		pressed.border_color = Color("d9bd86")
-	button.add_theme_stylebox_override("normal", _button_box(Color.TRANSPARENT if tab else Color("27332d")))
+		pressed.border_color = GameSkin.ACCENT
+	button.add_theme_stylebox_override("normal", _button_box(Color.TRANSPARENT if tab else GameSkin.FIELD))
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("hover_pressed", pressed)
-	var selected_text := Color("f4ecd8") if tab else Color("233429")
+	var selected_text := GameSkin.PAPER if tab else GameSkin.INK
 	button.add_theme_color_override("font_pressed_color", selected_text)
 	button.add_theme_color_override("font_hover_pressed_color", selected_text)
 	parent.add_child(button)
@@ -373,9 +379,9 @@ func _add_field(key: String) -> void:
 		_length_lock.text = "定长"
 		_length_lock.toggle_mode = true
 		_length_lock.add_theme_font_size_override("font_size", 14)
-		_length_lock.add_theme_stylebox_override("normal", _button_box(Color("354242")))
-		_length_lock.add_theme_stylebox_override("pressed", _button_box(Color("47795f")))
-		_length_lock.add_theme_stylebox_override("hover", _button_box(Color("4f655a")))
+		_length_lock.add_theme_stylebox_override("normal", _button_box(GameSkin.FIELD))
+		_length_lock.add_theme_stylebox_override("pressed", _button_box(Color("35657e")))
+		_length_lock.add_theme_stylebox_override("hover", _button_box(Color("344f66")))
 		_length_lock.tooltip_text = "输入精确长度后自动锁定，拖动终点只改变方向；关闭后可以自由拉长"
 		_length_lock.toggled.connect(func(value: bool):
 			_fixed_lengths[_tool] = value
@@ -536,7 +542,10 @@ func _place_toe(pixel: Vector2) -> void:
 func _layout() -> void:
 	var width := maxf(_panel.get_combined_minimum_size().x, clampf(size.x * 0.29, 300.0, 400.0))
 	_panel.position = Vector2(size.x - width - 12.0, 12.0)
-	_panel.size = Vector2(width, clampf(size.y - 24.0, 200, 850))
+	var target_height := _panel.get_combined_minimum_size().y + _box.get_combined_minimum_size().y + 6
+	_panel.size = Vector2(width, clampf(target_height, 200.0, maxf(200, size.y - 24.0)))
+	_instructions.position = Vector2(16, 16)
+	_instructions.size = Vector2(clampf(_panel.position.x - 42, 130, 330), 0)
 	if visible and survey.is_inside_tree():
 		_position_camera()
 
@@ -1514,8 +1523,9 @@ func _draw_form() -> void:
 func _draw_map_label(text: String, location: Vector2, font_size: int) -> void:
 	var font := get_theme_default_font()
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	location = location.clamp(Vector2(6, font_size + 4), Vector2(_panel.position.x - width - 7, size.y - 45))
-	draw_string_outline(font, location, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, Color("132323"))
+	location = location.clamp(Vector2(9, font_size + 6), Vector2(_panel.position.x - width - 9, size.y - 45))
+	var plate := Rect2(location - Vector2(5, font_size + 2), Vector2(width + 10, font_size + 9))
+	draw_rect(plate, Color(GameSkin.SURFACE, 0.87))
 	draw_string(font, location, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, INK)
 
 

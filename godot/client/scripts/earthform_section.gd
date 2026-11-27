@@ -1,13 +1,13 @@
 extends Control
 
 const Profile = preload("res://scripts/earthform_profile.gd")
-const PAPER := Color("e9e6d5")
-const INK := Color("243c33")
-const GRID := Color("d4d7c7")
-const DIM := Color("6b7a67")
-const EDGE := Color("226754")
-const EARTH := Color("c9bc98")
-const STOCK := Color("a4421b")
+const PAPER := Color("152a40")
+const INK := Color("e1edf7")
+const GRID := Color("324b61")
+const DIM := Color("749ab3")
+const EDGE := Color("8be1ff")
+const EARTH := Color("435161")
+const STOCK := Color("ffbb72")
 var form: Profile
 var ground := PackedFloat32Array()
 var ground_min := 0.0
@@ -175,7 +175,7 @@ func _draw() -> void:
 		for i in ground.size():
 			var p := Vector2(lerpf(left, right, float(i) / (ground.size() - 1)), 22.0 + (highest - ground[i]) * scale_m)
 			if p.is_finite() and previous.is_finite():
-				draw_dashed_line(previous, p, Color("395b90"), 1.6, 4, true, true)
+				draw_dashed_line(previous, p, Color("beb7ff"), 1.6, 4, true, true)
 			previous = p
 		_label("现状地面", Vector2(5, 13))
 
@@ -185,7 +185,7 @@ func _draw_soil(polygon: PackedVector2Array) -> void:
 	for x in range(-int(size.y), int(size.x), 10):
 		var line := PackedVector2Array([Vector2(x, size.y), Vector2(x + size.y, 0)])
 		for part in Geometry2D.intersect_polyline_with_polygon(line, polygon):
-			draw_polyline(part, Color("b7ab8c"), 1, true)
+			draw_polyline(part, Color("566475"), 1, true)
 
 
 func _pin(at: Vector2) -> void:
