@@ -43,6 +43,18 @@ func run() -> void:
 	check(not gate.sample(s, true, true).toggle, "new session fired held button")
 	gate.sample(s, false, true)
 	check(not gate.sample(s, true, true).accept, "focus regain fired held button")
+	s.axes = {"left_x": -0.8, "left_y": 0.6}
+	check(gate.sample(s, true, true, true).cursor_axis == Vector2.ZERO, "held menu stick moved newly opened map")
+	s.axes = {"left_x": 0.01, "left_y": -0.02}
+	gate.sample(s, true, true, true)
+	s.axes = {"left_x": -0.8, "left_y": 0.6}
+	c = gate.sample(s, true, true, true)
+	check(c.cursor_axis.is_equal_approx(Vector2(0.8, 0.6)) and c.cursor_started and c.direction == Vector2i.ZERO, "map gesture lost its diagonal or moved menu focus")
+	c = gate.sample(s, true, true, true)
+	check(not c.cursor_started and c.cursor_axis.length() > 0.99, "held map stick restarted or stopped")
+	gate.sample(s, false, true, true)
+	check(gate.sample(s, true, true, true).cursor_axis == Vector2.ZERO, "focus regain moved cursor without neutral")
+	check(gate.sample(s, true, true).direction == Vector2i.ZERO, "held map stick navigated a newly opened sidebar")
 	# Actual GUI controls: local Enter dispatch activates without global Input state.
 	var scene := load("res://scenes/main.tscn").instantiate() as Node
 	root.add_child(scene)

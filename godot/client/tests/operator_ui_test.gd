@@ -8,6 +8,7 @@ func _init() -> void:
 func _run() -> void:
 	var scene := load("res://scenes/main.tscn").instantiate() as Node3D
 	root.add_child(scene)
+	current_scene = scene
 	await process_frame
 	await physics_frame
 	var ui := scene.get_node("OperatorUI") as MotionOperatorUI
@@ -23,6 +24,9 @@ func _run() -> void:
 	var recorder := scene.get_node("PerformanceCapture")
 	check(ui.get_control_for_test("performance_capture") != null, "capture menu entry missing")
 	check(not recorder.recording, "capture must default off")
+	# A fresh training session starts in passthrough. Soil capture needs active digging.
+	session.request_bucket_ground_mode(BucketGroundInteractionMode.NORMAL)
+	await physics_frame
 	key(ui, KEY_F12)
 	check(recorder.recording and ui._capture_badge.visible and not paused, "F12 did not start a nonblocking capture")
 	check(ui._cutting_diagnostics_button.disabled, "diagnostic toggle can interfere with capture")
@@ -75,7 +79,7 @@ func _run() -> void:
 	check(paused, "theme switch closed the menu")
 	check(ui._pc001_handshake_lamp.is_visible_in_tree(), "industrial menu lamp missing")
 	check(ui._menu.get("hardware") == null, "industrial theme kept a floating dock")
-	(ui._menu["tabs"] as TabContainer).current_tab = 3
+	(ui._menu["tabs"] as TabContainer).current_tab = ui.MenuLayout.Page.DIAGNOSTICS
 	await process_frame
 	check(ui._can_output_button.is_visible_in_tree() and ui._gateway_button.is_visible_in_tree(), "industrial CAN controls not reachable in advanced page")
 	key(ui, KEY_ESCAPE)
@@ -88,7 +92,7 @@ func _run() -> void:
 	check(paused, "sany theme switch closed the menu")
 	check(ui._pc001_handshake_lamp.is_visible_in_tree(), "sany menu lamp missing")
 	check(ui._menu.get("hardware") == null, "sany theme kept a floating dock")
-	check(ui._menu.get("backdrop") != null, "sany theme lost the console backdrop")
+	check(ui._menu.tabs.current_tab == ui.MenuLayout.Page.DIAGNOSTICS, "theme change lost the active page")
 	key(ui, KEY_ESCAPE)
 	check(not paused and not ui._pc001_handshake_lamp.is_visible_in_tree(), "sany dock visible while driving")
 	key(ui, KEY_ESCAPE)
@@ -103,7 +107,7 @@ func _run() -> void:
 	joy.button_index = JOY_BUTTON_RIGHT_SHOULDER
 	joy.pressed = true
 	ui._input(joy)
-	check((ui._menu["tabs"] as TabContainer).current_tab == 1, "controller tab navigation failed")
+	check((ui._menu["tabs"] as TabContainer).current_tab == ui.MenuLayout.Page.SITE, "controller tab navigation failed")
 	check(ui.get_prompt_mode_for_test() == "gamepad", "controller prompt missing")
 	joy.button_index = JOY_BUTTON_B
 	ui._input(joy)
@@ -144,6 +148,12 @@ func _run() -> void:
 	key(ui, KEY_ESCAPE)
 	check(session.lifecycle == "paused", "menu resumed external lifecycle pause")
 	session.request_start()
+	# The reset just replaced the zone. Let its native collision jobs finish before teardown.
+	var zone := excavation.voxel_work_zone
+	for frame in 600:
+		if zone.readiness.is_ready(zone.initial_ticket):
+			break
+		await physics_frame
 	key(ui, KEY_ESCAPE)
 	scene.queue_free()
 	await process_frame

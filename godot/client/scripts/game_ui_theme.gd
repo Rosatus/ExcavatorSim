@@ -11,6 +11,7 @@ const MUTED := Color("a8afb3")
 const ACCENT := Color("efb64d")
 const ACCENT_SANY := Color("e82e24")
 const DANGER := Color("ff8a7a")
+static var _typefaces: Dictionary[int, SystemFont] = {}
 
 ## Console variants share the industrial layout and chrome; only the palette
 ## accent differs (amber industrial, SANY brand red for the SANY theme).
@@ -35,6 +36,76 @@ static func box(color: Color, radius: int = 8, padding: int = 14) -> StyleBoxFla
 	return style
 
 
+static func caption(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 14)
+	label.add_theme_color_override("font_color", MUTED)
+	return label
+
+
+# Paused work surfaces share typography and controls. Driving instruments keep
+# their own colour semantics and sizing through create().
+static func typeface(weight: int = 400) -> SystemFont:
+	if _typefaces.has(weight):
+		return _typefaces[weight]
+	var font := SystemFont.new()
+	font.font_names = PackedStringArray(["Microsoft YaHei UI", "Noto Sans CJK SC", "Noto Sans SC", "sans-serif"])
+	font.font_weight = weight
+	_typefaces[weight] = font
+	return font
+
+
+static func tool_icon(index: int) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = preload("res://assets/ui/work_tools.png")
+	icon.region = Rect2(index * 24, 0, 24, 24)
+	return icon
+
+
+static func work_surface(variant: String, compact := false) -> Theme:
+	var accent := accent_for(variant)
+	var theme := _create_industrial(accent, on_accent_for(variant))
+	theme.default_font = typeface()
+	theme.default_font_size = 15 if compact else 16
+	var focus := _focus_ring(accent)
+	focus.shadow_size = 0
+	var pad := 4 if compact else 9
+	for kind in ["Button", "OptionButton", "LineEdit", "CheckButton"]:
+		var normal := box(Color.TRANSPARENT if kind == "CheckButton" else Color("293632"), 5, pad)
+		var hover := box(Color("37463f"), 5, pad)
+		var pressed := box(Color.TRANSPARENT if kind == "CheckButton" else Color("445348"), 5, pad)
+		theme.set_stylebox("normal", kind, normal)
+		theme.set_stylebox("hover", kind, hover)
+		theme.set_stylebox("pressed", kind, pressed)
+		theme.set_stylebox("hover_pressed", kind, pressed)
+		theme.set_stylebox("focus", kind, focus)
+		theme.set_stylebox("disabled", kind, box(Color("202b28"), 5, pad))
+		theme.set_color("font_pressed_color", kind, PAPER)
+		theme.set_color("font_disabled_color", kind, Color("89938b"))
+	for kind in ["TabContainer", "TabBar"]:
+		var selected := box(Color.TRANSPARENT, 0, 12)
+		selected.border_color = accent
+		selected.border_width_bottom = 3
+		theme.set_stylebox("tab_selected", kind, selected)
+		theme.set_stylebox("tab_unselected", kind, box(Color.TRANSPARENT, 0, 12))
+		theme.set_stylebox("tab_hovered", kind, box(Color("28332e"), 3, 12))
+		theme.set_color("font_selected_color", kind, PAPER)
+		theme.set_color("font_unselected_color", kind, Color("afbab2"))
+		theme.set_stylebox("tab_focus", kind, focus)
+	var page := box(Color.TRANSPARENT, 0, 0)
+	page.border_width_top = 1
+	page.border_color = Color("465149")
+	page.content_margin_top = 20
+	theme.set_stylebox("panel", "TabContainer", page)
+	var rule := box(Color("3c473f"), 0, 0)
+	rule.content_margin_bottom = 1
+	theme.set_stylebox("separator", "HSeparator", rule)
+	theme.set_constant("separation", "VBoxContainer", 8)
+	return theme
+
+
 static func create(variant: String = VARIANT_DEBUG) -> Theme:
 	if is_console_variant(variant):
 		return _create_industrial(accent_for(variant), on_accent_for(variant))
@@ -51,15 +122,15 @@ static func _create_debug() -> Theme:
 		theme.set_color("font_pressed_color", kind, ACCENT)
 		theme.set_color("font_disabled_color", kind, Color("636b70"))
 	for kind in ["Button", "OptionButton", "CheckButton", "LineEdit"]:
-		theme.set_stylebox("normal", kind, box(Color("252c31")))
-		theme.set_stylebox("hover", kind, box(Color("343d43")))
-		theme.set_stylebox("pressed", kind, box(Color("41423a")))
-		theme.set_stylebox("disabled", kind, box(Color("1e2428")))
-		var focus := box(Color(0, 0, 0, 0))
+		theme.set_stylebox("normal", kind, box(Color("303a41"), 5, 8))
+		theme.set_stylebox("hover", kind, box(Color("3d4952"), 5, 8))
+		theme.set_stylebox("pressed", kind, box(Color("41423a"), 5, 8))
+		theme.set_stylebox("disabled", kind, box(Color("1e2428"), 5, 8))
+		var focus := box(Color(0, 0, 0, 0), 6, 0)
 		focus.border_color = ACCENT
 		focus.set_border_width_all(2)
 		theme.set_stylebox("focus", kind, focus)
-	var surface := box(Color(0.10, 0.135, 0.155, 0.90), 12, 22)
+	var surface := box(Color("141c21", 0.98), 12, 22)
 	surface.border_color = Color(0.66, 0.74, 0.77, 0.18)
 	surface.set_border_width_all(1)
 	surface.shadow_color = Color(0.005, 0.012, 0.018, 0.25)
@@ -206,20 +277,19 @@ static func apply_primary(button: Button, accent: Color = ACCENT, on_accent: Col
 	var normal := box(accent, 6, 12)
 	normal.border_color = accent.lightened(0.2)
 	normal.set_border_width_all(1)
-	normal.shadow_color = Color(accent, 0.28)
-	normal.shadow_size = 12
 	var hover := box(accent.lightened(0.10), 6, 12)
 	hover.border_color = accent.lightened(0.3)
 	hover.set_border_width_all(1)
-	hover.shadow_color = Color(accent, 0.45)
-	hover.shadow_size = 16
 	var pressed := box(accent.darkened(0.16), 6, 12)
 	pressed.border_color = accent
 	pressed.set_border_width_all(1)
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
-	button.add_theme_stylebox_override("focus", _focus_ring(accent))
+	var focus := _focus_ring(PAPER)
+	focus.shadow_size = 0
+	focus.set_expand_margin_all(3)
+	button.add_theme_stylebox_override("focus", focus)
 	button.add_theme_color_override("font_color", on_accent)
 	button.add_theme_color_override("font_hover_color", on_accent)
 	button.add_theme_color_override("font_focus_color", on_accent)
@@ -234,22 +304,6 @@ static func apply_danger(button: Button) -> void:
 	hover.border_color = Color(DANGER, 0.5)
 	hover.set_border_width_all(1)
 	button.add_theme_stylebox_override("hover", hover)
-
-
-## Slim status pill used for the in-menu connection lamp (industrial variant).
-static func status_chip() -> StyleBoxFlat:
-	var chip := box(Color("181e23", 0.9), 12, 8)
-	chip.border_color = Color(0.62, 0.68, 0.70, 0.20)
-	chip.set_border_width_all(1)
-	return chip
-
-
-## Left-rail surface for the industrial console layout (industrial variant).
-static func rail_panel() -> StyleBoxFlat:
-	var rail := box(Color(0.048, 0.062, 0.075, 0.62), 8, 12)
-	rail.border_color = Color(0.62, 0.68, 0.70, 0.18)
-	rail.border_width_right = 1
-	return rail
 
 
 ## Rail navigation item: quiet plate, accent left bar and lettering when active.
@@ -272,12 +326,6 @@ static func apply_nav_button(button: Button, accent: Color = ACCENT) -> void:
 	button.add_theme_color_override("font_pressed_color", accent)
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.toggle_mode = true
-
-
-## Transparent padded stylebox: the industrial panel's visible frame is drawn
-## by the MenuRoot backdrop (chamfered plate), so the container only insets content.
-static func frame_pad() -> StyleBoxFlat:
-	return box(Color(0, 0, 0, 0), 0, 30)
 
 
 ## Icons are supersampled 4x then downscaled so the linear texture filter sees

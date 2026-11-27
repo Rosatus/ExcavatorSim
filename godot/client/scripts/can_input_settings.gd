@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Rebuilt with the existing Controls page when the UI theme changes.
+## Input source and axis configuration for the equipment page.
 var _status: Label
 var _elapsed := 0.0
 
@@ -8,25 +8,14 @@ func _ready() -> void:
 	var router := ControllerInputRouter.instance()
 	if router == null:
 		return
-	var title := Label.new()
-	title.text = "控制器与 CAN 手柄"
-	title.add_theme_font_size_override("font_size", 22)
-	add_child(title)
-	_status = Label.new()
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(_status)
 	var source := OptionButton.new()
 	source.name = "InputSourceSelector"
 	for text in ["自动切换（回中后接管）", "锁定键盘", "锁定普通手柄", "锁定 CAN 手柄"]:
-		source.add_item(text)
+		source.add_item("输入来源：" + text)
 	var modes := ["auto", "keyboard", "gamepad", "can"]
 	source.select(modes.find(router.source_mode))
 	source.item_selected.connect(func(index: int) -> void: router.set_source_mode(modes[index]))
 	add_child(source)
-	var note := Label.new()
-	note.text = "主摇杆：左侧回转/斗杆，右侧铲斗/动臂；脚踏仅控制履带。\n偏摆/双节臂选择开关改变对应滚轮用途，切换后需回中。\n其余开关仅诊断；本版不实现急停、先导或发动机联锁。"
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_child(note)
 	var row := HBoxContainer.new()
 	var caption := Label.new()
 	caption.text = "CAN 轴死区"
@@ -67,9 +56,25 @@ func _ready() -> void:
 			router.reset_arming()
 			router.save_settings())
 		add_child(binding)
-	_refresh()
+	var note := preload("res://scripts/game_ui_theme.gd").caption("切换输入来源或轴向后，将操纵杆回中再接管。脚踏控制履带，滚轮功能随选择开关切换。")
+	add_child(note)
+	var details := Button.new()
+	details.text = "查看实时输入"
+	details.toggle_mode = true
+	add_child(details)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.add_theme_font_size_override("font_size", 14)
+	_status.hide()
+	add_child(_status)
+	details.toggled.connect(func(open: bool):
+		_status.visible = open
+		details.text = "收起实时输入" if open else "查看实时输入"
+		if open: _refresh())
 
 func _process(delta: float) -> void:
+	if not is_instance_valid(_status) or not _status.is_visible_in_tree():
+		return
 	_elapsed += delta
 	if _elapsed >= 0.2:
 		_elapsed = 0.0

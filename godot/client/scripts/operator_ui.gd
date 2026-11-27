@@ -8,6 +8,7 @@ const MenuControls := preload("res://scenes/operator_menu_controls.tscn")
 
 const UIStrings := preload("res://scripts/operator_ui_strings.gd")
 const DtmPanel := preload("res://scripts/dtm_dashboard.gd")
+const EarthformEditor := preload("res://scripts/earthform_editor.gd")
 const FenceDashboard := preload("res://scripts/electronic_fence_dashboard.gd")
 const ElevationHUD := preload("res://scripts/elevation_guidance_hud.gd")
 var _elevation_hud: ElevationHUD
@@ -60,6 +61,7 @@ var _performance_overlay: Control
 var _prompt_mode := "keyboard"
 var _ignore_model_selection := false
 var _pending_action := ""
+var _dialog_origin: Control
 var _pending_model_id := ""
 var _awaiting_action := ""
 var _awaiting_model_id := ""
@@ -71,12 +73,8 @@ var _menu: Dictionary = {}
 var _menu_owns_pause := false
 var _resume_after_menu := false
 var _menu_refresh_elapsed := 0.0
-var _menu_visual_time := 0.0
-var _page_tween: Tween
 var _saved_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _hud: ControlInputHUD
-var _menu_tween: Tween
-var _close_tween: Tween
 var _quality_before_test := "balanced"
 var _render_scale_before_test := 1.0
 var _video_settings_error := ""
@@ -85,6 +83,8 @@ var _requested_window_mode := WINDOW_MODE_WINDOWED
 var _requested_fps_limit := 60
 var _ignore_quality_toggle := false
 var _menu_nav_joy_latch := 0
+var _cab_dispatching := false
+var _menu_hint_source := "keyboard"
 
 var _status_panel: PanelContainer
 var _panel_toggle_button: Button
@@ -145,13 +145,13 @@ var _assist_menu_panel: PanelContainer
 var _navigation_label: Label
 var _assist_menu_rows_box: VBoxContainer
 var _assist_menu_rows: Array[Button] = []
-var _assist_menu_stripe: ColorRect
-var _assist_menu_tick: ColorRect
 var _assist_menu_title: Label
-var _assist_menu_micro: Label
 var _assist_menu_hint: Label
 var _slope_side_view: SlopeSideView
 var _dtm: DtmPanel
+var _earthform_ruler := preload("res://scripts/earthform_ruler.gd").new()
+var _earthform_editor: EarthformEditor
+var _earthform_button: Button
 var _dtm_toggle: Button
 var _dtm_open := false
 var _dtm_file: FileDialog
@@ -332,6 +332,17 @@ func _ready() -> void:
 	_build_assist_menu()
 	_build_slope_side_view()
 	_build_dtm()
+	_earthform_editor = EarthformEditor.new()
+	_earthform_editor.theme = GameSkin.work_surface(_ui_theme, true)
+	add_child(_earthform_editor)
+	_earthform_editor.visibility_changed.connect(_sync_earthform_ruler)
+	_earthform_editor.exit_requested.connect(_close_earthform_editor)
+	_earthform_ruler.world = _excavation_world
+	add_child(_earthform_ruler)
+	move_child(_earthform_ruler, 0)
+	_earthform_editor.ruler_toggle.toggled.connect(func(_enabled: bool): _sync_earthform_ruler())
+	_sync_earthform_ruler()
+	_build_earthform_entry()
 	_fence_dashboard = FenceDashboard.new()
 	_fence_dashboard.hide()
 	add_child(_fence_dashboard)
@@ -385,8 +396,10 @@ func _build_assist_menu() -> void:
 	_assist_menu_panel = PanelContainer.new()
 	_assist_menu_panel.name = "AssistMenu"
 	_assist_menu_panel.visible = false
-	_assist_menu_panel.custom_minimum_size = Vector2(280, 0)
-	_assist_menu_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_assist_menu_panel.custom_minimum_size = Vector2(360, 0)
+	_assist_menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_assist_menu_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_assist_menu_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 14)
 	margin.add_theme_constant_override("margin_right", 14)
@@ -396,79 +409,32 @@ func _build_assist_menu() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
-	# Console chrome: hazard edge, accent tick and a micro label — hidden under
-	# the debug theme, which keeps the plain centered dialog.
-	_assist_menu_stripe = ColorRect.new()
-	_assist_menu_stripe.custom_minimum_size = Vector2(0, 4)
-	var stripe_material := ShaderMaterial.new()
-	stripe_material.shader = load("res://shaders/hazard_stripes.gdshader")
-	stripe_material.set_shader_parameter("scroll_px_s", 18.0)
-	_assist_menu_stripe.material = stripe_material
-	_assist_menu_stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(_assist_menu_stripe)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 8)
-	box.add_child(head)
-	_assist_menu_tick = ColorRect.new()
-	_assist_menu_tick.custom_minimum_size = Vector2(4, 16)
-	head.add_child(_assist_menu_tick)
 	_assist_menu_title = Label.new()
 	_assist_menu_title.text = "辅助控制"
 	_assist_menu_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(_assist_menu_title)
-	_assist_menu_micro = Label.new()
-	_assist_menu_micro.text = "ASSIST"
-	_assist_menu_micro.add_theme_font_size_override("font_size", 10)
-	_assist_menu_micro.add_theme_color_override("font_color", GameSkin.MUTED)
-	_assist_menu_micro.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	head.add_child(_assist_menu_micro)
+	box.add_child(_assist_menu_title)
 	_assist_menu_rows_box = VBoxContainer.new()
 	_assist_menu_rows_box.name = "Rows"
 	box.add_child(_assist_menu_rows_box)
 	_assist_menu_hint = Label.new()
 	_assist_menu_hint.text = UIStrings.ASSIST_MENU_HINT_KEYBOARD
 	_assist_menu_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_assist_menu_hint.add_theme_font_size_override("font_size", 11)
+	_assist_menu_hint.add_theme_font_size_override("font_size", 14)
 	box.add_child(_assist_menu_hint)
 	add_child(_assist_menu_panel)
 	_style_assist_menu()
 
 
-## Re-apply variant chrome to the assist picker: theme swap, stripe tint,
-## title styling, and a row rebuild since rows carry variant-specific styles.
 func _style_assist_menu() -> void:
 	if _assist_menu_panel == null:
 		return
-	var console := GameSkin.is_console_variant(_ui_theme)
-	var accent := GameSkin.accent_for(_ui_theme)
-	_assist_menu_panel.theme = GameSkin.create(_ui_theme)
-	_assist_menu_panel.modulate.a = 1.0
-	_assist_menu_panel.scale = Vector2.ONE
-	_assist_menu_stripe.visible = console
-	(_assist_menu_stripe.material as ShaderMaterial).set_shader_parameter("stripe_color", accent)
-	_assist_menu_tick.visible = console
-	_assist_menu_tick.color = accent
-	_assist_menu_micro.visible = console
-	_assist_menu_title.add_theme_color_override("font_color", accent if console else GameSkin.PAPER)
-	_assist_menu_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if console else HORIZONTAL_ALIGNMENT_CENTER
-	_assist_menu_hint.add_theme_color_override("font_color", GameSkin.MUTED if console else GameSkin.PAPER)
+	_assist_menu_panel.theme = GameSkin.work_surface(_ui_theme)
+	_assist_menu_title.add_theme_font_size_override("font_size", 22)
+	_assist_menu_hint.add_theme_color_override("font_color", GameSkin.MUTED)
 	for row in _assist_menu_rows:
 		row.queue_free()
 	_assist_menu_rows.clear()
 	_sync_assist_menu()
-
-
-## Open pop for the assist picker under console variants: fade plus a small
-## elastic scale from the panel centre. Deferred so the panel's laid-out size
-## is known before the pivot is set.
-func _pop_assist_menu() -> void:
-	if _assist_menu_panel == null or not _assist_menu_panel.visible:
-		return
-	_assist_menu_panel.pivot_offset = _assist_menu_panel.size * 0.5
-	_assist_menu_panel.scale = Vector2(0.9, 0.9)
-	var pop := _assist_menu_panel.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	pop.tween_property(_assist_menu_panel, "modulate:a", 1.0, 0.14)
-	pop.parallel().tween_property(_assist_menu_panel, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 ## Independent read-only construction guidance; import reuses menu pause ownership.
@@ -566,15 +532,58 @@ func _load_automatic_trench() -> void:
 func _build_dtm_menu_entry() -> void:
 	_dtm_toggle = Button.new()
 	_dtm_toggle.name = "DtmToggle"
-	_dtm_toggle.text = "打开 DTM 施工引导 · P"
+	_dtm_toggle.text = "DTM 施工引导　P"
 	_dtm_toggle.tooltip_text = "作业时按 P 打开或收起；面板内可切换 HUD 模式。"
-	_advanced_panel.add_child(_dtm_toggle)
+	var instruments := _menu.instruments as Control
+	instruments.add_child(_dtm_toggle)
+	var fence := Button.new()
+	fence.text = "电子围墙　;"
+	instruments.add_child(fence)
+	fence.pressed.connect(func():
+		_set_panel_collapsed(true)
+		_fence_open = true
+		_sync_dtm_visibility())
 	_dtm_toggle.pressed.connect(func() -> void:
 		_set_panel_collapsed(true)
 		_dtm_open = true
 		if _dtm.model.surface == null:
 			_dtm.load_demo("pit")
 		_sync_dtm_visibility())
+
+
+func _sync_earthform_ruler() -> void:
+	if is_instance_valid(_earthform_editor):
+		_earthform_ruler.visible = _earthform_editor.ruler_toggle.button_pressed and _panel_collapsed and not _dtm_open and not _fence_open and not _earthform_editor.visible
+
+
+func _build_earthform_entry() -> void:
+	var selector := _menu["map_selector"] as OptionButton
+	_earthform_button = preload("res://scripts/earthform_entry_button.gd").new()
+	_earthform_button.pressed.connect(_open_earthform_editor)
+	selector.get_parent().add_child(_earthform_button)
+	selector.get_parent().move_child(_earthform_button, selector.get_index() + 1)
+
+
+func _open_earthform_editor() -> void:
+	if _earthform_editor.visible or _excavation_world == null or not _excavation_world.can_edit_earthforms():
+		return
+	if _panel_collapsed:
+		_set_panel_collapsed(false)
+	(_menu["root"] as Control).hide()
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null:
+		focus.release_focus()
+	_earthform_editor.open_site(_excavation_world, BucketGroundInteractionMode.is_passthrough(_product_session.requested_bucket_ground_mode))
+	if _prompt_mode == "gamepad":
+		_earthform_editor.focus_tools("pad")
+
+
+func _close_earthform_editor(enable_digging: bool) -> void:
+	if enable_digging:
+		_product_session.request_bucket_ground_mode(BucketGroundInteractionMode.NORMAL)
+	_earthform_editor.close_site()
+	_set_panel_collapsed(true)
+	(_menu["root"] as Control).hide()
 
 
 func _toggle_dtm() -> void:
@@ -587,6 +596,7 @@ func _toggle_dtm() -> void:
 
 
 func _sync_dtm_visibility() -> void:
+	_sync_earthform_ruler()
 	if _dtm == null:
 		return
 	var assist_open := _chassis != null and _chassis.is_assist_menu_open()
@@ -607,7 +617,7 @@ func _sync_dtm_visibility() -> void:
 	var both_instruments := _dtm.visible and _fence_dashboard != null and _fence_dashboard.visible
 	_panel_toggle_button.position = Vector2(28, 12 if both_instruments else get_viewport().get_visible_rect().size.y - 70)
 	if _performance_overlay != null:
-		_performance_overlay.visible = _performance_overlay.is_processing() and not _dtm.visible and not (_fence_dashboard != null and _fence_dashboard.visible)
+		_performance_overlay.visible = _panel_collapsed and _performance_overlay.is_processing() and not _dtm.visible and not (_fence_dashboard != null and _fence_dashboard.visible)
 	if _slope_side_view != null and _dtm.visible:
 		_slope_side_view.hide()
 
@@ -710,11 +720,11 @@ func _load_ui_theme() -> String:
 
 func _configure_theme_selector() -> void:
 	var selector := _menu["theme_selector"] as OptionButton
-	selector.add_item("界面主题：调试")
+	selector.add_item("调试")
 	selector.set_item_metadata(0, GameSkin.VARIANT_DEBUG)
-	selector.add_item("界面主题：工业重机")
+	selector.add_item("工业重机")
 	selector.set_item_metadata(1, GameSkin.VARIANT_INDUSTRIAL)
-	selector.add_item("界面主题：三一重工")
+	selector.add_item("三一重工")
 	selector.set_item_metadata(2, GameSkin.VARIANT_SANY)
 	selector.tooltip_text = "切换界面主题，立即生效并记住选择。工业重机与三一重工主题下驾驶时只保留右下操作提示。"
 	_refresh_theme_selector()
@@ -775,38 +785,38 @@ func _configure_video_selectors() -> void:
 	if quality_selector != null:
 		quality_selector.allow_reselect = true
 		for preset in VIDEO_QUALITY_PRESETS:
-			quality_selector.add_item("画质：" + String(VIDEO_QUALITY_PRESETS[preset]))
+			quality_selector.add_item(String(VIDEO_QUALITY_PRESETS[preset]))
 			quality_selector.set_item_metadata(quality_selector.item_count - 1, preset)
 		quality_selector.item_selected.connect(_on_quality_selected)
 	var scale_selector := _menu.get("render_scale_selector") as OptionButton
 	if scale_selector != null:
 		for scale in VisualQualityController.RENDER_SCALES:
-			scale_selector.add_item("渲染倍率：%d%%" % roundi(float(scale) * 100.0))
+			scale_selector.add_item("%d%%" % roundi(float(scale) * 100.0))
 			scale_selector.set_item_metadata(scale_selector.item_count - 1, scale)
 		scale_selector.item_selected.connect(_on_render_scale_selected)
 	var reconstruction_selector := _menu.get("reconstruction_selector") as OptionButton
 	if reconstruction_selector != null:
 		for mode in VIDEO_RECONSTRUCTION_MODES:
-			reconstruction_selector.add_item("画面重建：" + String(VIDEO_RECONSTRUCTION_MODES[mode]))
+			reconstruction_selector.add_item(String(VIDEO_RECONSTRUCTION_MODES[mode]))
 			reconstruction_selector.set_item_metadata(reconstruction_selector.item_count - 1, mode)
 		reconstruction_selector.item_selected.connect(_on_reconstruction_selected)
 	var window_selector := _menu.get("window_mode_selector") as OptionButton
 	if window_selector != null:
-		window_selector.add_item("显示模式：窗口")
+		window_selector.add_item("窗口")
 		window_selector.set_item_metadata(0, WINDOW_MODE_WINDOWED)
-		window_selector.add_item("显示模式：无边框全屏")
+		window_selector.add_item("无边框全屏")
 		window_selector.set_item_metadata(1, WINDOW_MODE_BORDERLESS)
-		window_selector.add_item("显示模式：全屏")
+		window_selector.add_item("全屏")
 		window_selector.set_item_metadata(2, WINDOW_MODE_FULLSCREEN)
 		window_selector.tooltip_text = "窗口 / 无边框全屏 / 独占全屏，立即生效并记住选择。无边框全屏切换应用窗口更顺畅。"
 		window_selector.item_selected.connect(_on_window_mode_selected)
 	var fps_selector := _menu.get("fps_limit_selector") as OptionButton
 	if fps_selector != null:
-		fps_selector.add_item("帧率上限：60 FPS")
+		fps_selector.add_item("60 FPS")
 		fps_selector.set_item_metadata(0, 60)
-		fps_selector.add_item("帧率上限：120 FPS")
+		fps_selector.add_item("120 FPS")
 		fps_selector.set_item_metadata(1, 120)
-		fps_selector.add_item("帧率上限：不限制")
+		fps_selector.add_item("不限制")
 		fps_selector.set_item_metadata(2, 0)
 		fps_selector.tooltip_text = "限制渲染帧率上限；高于 60 需要高刷新率显示器。"
 		fps_selector.item_selected.connect(_on_fps_limit_selected)
@@ -997,10 +1007,8 @@ func _save_video_config(window_mode_id: String, fps_limit: int) -> void:
 ## (dock, header lamp, CAN controls), so the composed UI is torn down and
 ## rebuilt from the pre-composition scene while gameplay stays paused.
 func _rebuild_menu_theme() -> void:
-	if _menu_tween != null:
-		_menu_tween.kill()
-	if _page_tween != null:
-		_page_tween.kill()
+	var previous_page := (_menu.tabs as TabContainer).current_tab
+	var restore_theme_focus: bool = get_viewport().gui_get_focus_owner() == _menu.theme_selector
 	if is_instance_valid(_confirmation):
 		_confirmation.hide()
 	_pending_action = ""
@@ -1039,6 +1047,9 @@ func _rebuild_menu_theme() -> void:
 	if _dtm != null:
 		_dtm.set_theme_variant(_ui_theme)
 		_build_dtm_menu_entry()
+	if _earthform_editor != null:
+		_earthform_editor.theme = GameSkin.work_surface(_ui_theme, true)
+		_build_earthform_entry()
 	if _fence_dashboard != null:
 		_fence_dashboard.set_theme_variant(_ui_theme)
 	if _elevation_hud != null:
@@ -1054,8 +1065,10 @@ func _rebuild_menu_theme() -> void:
 	_refresh()
 	_refresh_model_selector()
 	_refresh_capture_status()
+	(_menu["tabs"] as TabContainer).current_tab = previous_page
 	if not _panel_collapsed:
-		(_menu["resume"] as Button).grab_focus()
+		var target: Control = _menu.theme_selector if restore_theme_focus else _menu.resume
+		target.grab_focus()
 
 
 func set_ui_theme_for_test(variant: String) -> void:
@@ -1072,11 +1085,11 @@ func _apply_static_copy() -> void:
 	_reset_button.text = UIStrings.BUTTON_RESET
 	_mute_audio_button.text = UIStrings.BUTTON_MUTE_AUDIO
 	_test_graphics_button.text = UIStrings.BUTTON_TEST_GRAPHICS
-	_test_graphics_button.tooltip_text = "Use an untextured black/white terrain grid and hide site dressing."
+	_test_graphics_button.tooltip_text = "以黑白网格显示地形，隐藏场景装饰。"
 	_bucket_passthrough_button.tooltip_text = "开启后铲斗可穿透地面，不进行挖土或卸土。切换开关会清空斗内土量和待处理的土方作业。进入训练场时默认开启，进入土方工地时默认关闭。"
 	_level_assist_button.tooltip_text = "平地辅助（T 菜单选择）。开启后大臂与铲斗交由系统保持对地高度与角度，W 推远、S 拉近铲斗，回转不受影响；I/K/J/L 在此期间不生效。"
 	_slope_assist_button.tooltip_text = "修坡辅助（T 菜单选择）。进入预览后整机冻结，W/S 调坡脚距离、A/D 调坡角，闪烁楔体为将削去的土；T/Enter 确认开坡，Esc 取消；作业中回转与大臂铲斗交由系统，W/S 沿坡面推拉。"
-	_unlimited_bucket_button.tooltip_text = "Testing only: raise collection capacity while keeping the visible full-bucket level at the model contract capacity."
+	_unlimited_bucket_button.tooltip_text = "提高测试用收集容量，满斗外观仍按原斗容显示。"
 	_cutting_diagnostics_button.tooltip_text = "按需采集切削耗时与地形统计；关闭可减少开销。重新开启将清空旧计时样本，不影响地形和斗内土量。"
 	_guide_title_label.text = UIStrings.GUIDE_TITLE
 	_guide_intro_label.text = UIStrings.GUIDE_INTRO
@@ -1095,17 +1108,16 @@ func _start_product_gameplay() -> void:
 var _can_menu_input = preload("res://scripts/can_menu_input.gd").new()
 
 func _process(delta: float) -> void:
-	_poll_can_menu()
+	_poll_can_menu(delta)
 	_sync_dtm_visibility()
+	if is_instance_valid(_earthform_button) and not _panel_collapsed and _excavation_world != null:
+		_earthform_button.disabled = not _excavation_world.can_edit_earthforms()
+		_earthform_button.tooltip_text = "当前场地没有可编辑的体素土层" if _earthform_button.disabled else "在当前可挖区直接布置工程沟坡"
 	if _elevation_hud != null:
 		_elevation_hud.visible = _elevation_enabled and _panel_collapsed and not _dtm_open and not _fence_open
 	if _panel_collapsed:
 		_refresh_slew_orientation()
 		return
-	_menu_visual_time += delta
-	(_menu["atmosphere"] as ShaderMaterial).set_shader_parameter("ui_time", _menu_visual_time)
-	if GameSkin.is_console_variant(_ui_theme) and _pc001_handshake_lamp != null:
-		_pc001_handshake_lamp.modulate.a = 0.72 + 0.28 * (0.5 + 0.5 * sin(_menu_visual_time * 5.0))
 	_menu_refresh_elapsed += delta
 	if _menu_refresh_elapsed >= 0.2:
 		_menu_refresh_elapsed = 0.0
@@ -1135,6 +1147,8 @@ func get_control_for_test(id: String) -> Control:
 		"elevation_hud": _elevation_hud,
 		"dtm_toggle": _dtm_toggle,
 		"dtm_panel": _dtm,
+		"earthform_editor": _earthform_editor,
+		"earthform_button": _earthform_button,
 		"map_selector": _menu.get("map_selector"),
 		"bucket_passthrough": _bucket_passthrough_button,
 		"level_assist": _level_assist_button,
@@ -1151,8 +1165,8 @@ func get_control_for_test(id: String) -> Control:
 		"performance_folder": _capture_folder_button,
 		"performance_status": _capture_status,
 		"control_hint": _control_hint,
-		"controls_page": (_menu["tabs"] as TabContainer).get_tab_control(1),
-		"video_page": (_menu["tabs"] as TabContainer).get_tab_control(2),
+		"controls_page": (_menu["tabs"] as TabContainer).get_tab_control(MenuLayout.Page.GUIDE),
+		"video_page": (_menu["tabs"] as TabContainer).get_tab_control(MenuLayout.Page.DISPLAY),
 		"quality_selector": _menu.get("quality_selector"),
 		"render_scale_selector": _menu.get("render_scale_selector"),
 		"reconstruction_selector": _menu.get("reconstruction_selector"),
@@ -1166,14 +1180,37 @@ func get_control_for_test(id: String) -> Control:
 	}.get(id) as Control
 
 
-func _poll_can_menu() -> void:
+func _poll_can_menu(delta: float) -> void:
 	var router := get_node_or_null("/root/CanInputRouter")
 	if router == null:
 		return
-	var commands: Dictionary = _can_menu_input.sample(router.get_status_snapshot(), get_window().has_focus(), not _panel_collapsed)
-	_apply_can_menu_commands(commands)
+	var map_cursor := _earthform_editor != null and _earthform_editor.accepts_map_stick()
+	var focused := get_window().has_focus()
+	if _earthform_editor != null and _earthform_editor._exit_confirmation.visible:
+		focused = focused or _earthform_editor._exit_confirmation.has_focus()
+	var commands: Dictionary = _can_menu_input.sample(router.get_status_snapshot(), focused, not _panel_collapsed, map_cursor)
+	_apply_can_menu_commands(commands, delta)
 
-func _apply_can_menu_commands(commands: Dictionary) -> void:
+func _apply_can_menu_commands(commands: Dictionary, delta: float = 0.0) -> void:
+	if commands.toggle or commands.accept or commands.direction != Vector2i.ZERO:
+		_set_menu_hint("cab")
+	if _earthform_editor != null and _earthform_editor.visible:
+		if _earthform_editor._exit_confirmation.visible:
+			if commands.toggle:
+				_earthform_editor.back()
+			elif commands.accept:
+				_can_menu_gui_key(_earthform_editor._exit_confirmation, KEY_ENTER)
+			elif commands.direction != Vector2i.ZERO:
+				_can_menu_gui_key(_earthform_editor._exit_confirmation, KEY_TAB)
+		elif commands.toggle:
+			_earthform_editor.toggle_tools("cab")
+		elif commands.direction != Vector2i.ZERO:
+			_earthform_editor.controller_direction(commands.direction, "cab")
+		elif commands.accept:
+			_earthform_editor.controller_accept("cab")
+		elif commands.get("cursor_axis", Vector2.ZERO) != Vector2.ZERO:
+			_earthform_editor.move_map_stick(commands.cursor_axis, delta, "cab", commands.cursor_started)
+		return
 	if commands.toggle:
 		if _confirmation.visible:
 			_confirmation.hide()
@@ -1226,18 +1263,50 @@ func _apply_can_menu_commands(commands: Dictionary) -> void:
 		_can_menu_gui_key(target, KEY_DOWN if direction.y > 0 else KEY_UP if direction.y < 0 else KEY_RIGHT if direction.x > 0 else KEY_LEFT)
 	if commands.accept:
 		_can_menu_gui_key(target, KEY_ENTER)
+		if _earthform_editor != null and _earthform_editor.visible:
+			_earthform_editor.focus_tools("cab")
 
 func _can_menu_gui_key(target: Window, key: Key) -> void:
 	# Viewport-local GUI dispatch, never Input.parse_input_event/action_press.
+	_cab_dispatching = true
 	for pressed in [true, false]:
 		var event := InputEventKey.new()
 		event.keycode = key
 		event.pressed = pressed
 		target.push_input(event)
+	_cab_dispatching = false
 
 func _input(event: InputEvent) -> void:
 	if _dtm_file != null and _dtm_file.visible:
 		return # The paused FileDialog owns keyboard/controller input.
+	if _earthform_editor != null and _earthform_editor.visible:
+		if event is InputEventMouseButton and event.pressed:
+			_earthform_editor.use_pointer(event.position)
+		if event is InputEventKey and event.pressed and _earthform_editor.keyboard_cursor(event):
+			get_viewport().set_input_as_handled()
+			return
+		if _earthform_editor.gamepad_cursor(event):
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo:
+			var text_focus := get_viewport().gui_get_focus_owner() is LineEdit
+			match event.keycode:
+				KEY_ESCAPE: _earthform_editor.back()
+				KEY_F4: _earthform_editor.request_exit(false)
+				KEY_F when not text_focus: _earthform_editor._frame_earthform()
+				KEY_HOME when not text_focus: _earthform_editor._frame_site()
+				KEY_Z when event.ctrl_pressed and not text_focus: _earthform_editor._undo_last()
+				_: return
+			get_viewport().set_input_as_handled()
+		elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_B, JOY_BUTTON_START]:
+			_earthform_editor.back()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F4 and not _confirmation.visible and _earthform_editor != null:
+		_set_prompt_mode("keyboard")
+		_open_earthform_editor()
+		get_viewport().set_input_as_handled()
+		return
 	var editor_focus := get_viewport().gui_get_focus_owner()
 	if event is InputEventKey and editor_focus is LineEdit and _fence_dashboard != null and _fence_dashboard.visible and _fence_dashboard.is_ancestor_of(editor_focus):
 		if event.keycode == KEY_ESCAPE and event.pressed:
@@ -1268,7 +1337,7 @@ func _input(event: InputEvent) -> void:
 			return
 	if event is InputEventJoypadButton or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.3):
 		_set_prompt_mode("gamepad")
-	elif event is InputEventKey or event is InputEventMouseButton:
+	elif not _cab_dispatching and (event is InputEventKey or event is InputEventMouseButton):
 		_set_prompt_mode("keyboard")
 	var toggle: bool = (event is InputEventKey and event.keycode == KEY_ESCAPE and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed)
 	var back: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B and event.pressed
@@ -1342,12 +1411,7 @@ func _menu_navigation_direction(event: InputEvent) -> int:
 func _move_menu_focus(direction: int) -> void:
 	var tabs := _menu["tabs"] as TabContainer
 	var controls: Array[Control] = [_menu["resume"] as Control]
-	var nav: Array = _menu.get("nav", [])
-	if nav.is_empty():
-		controls.append(tabs.get_tab_bar())
-	else:
-		for item in nav:
-			controls.append(item)
+	controls.append(tabs.get_tab_bar())
 	_collect_menu_focus(tabs.get_current_tab_control(), controls)
 	var index := controls.find(get_viewport().gui_get_focus_owner())
 	controls[wrapi(index + direction, 0, controls.size())].grab_focus()
@@ -1356,9 +1420,9 @@ func _move_menu_focus(direction: int) -> void:
 func _collect_menu_focus(node: Node, result: Array[Control]) -> void:
 	if node is Control and not (node as Control).is_visible_in_tree():
 		return
-	if node is BaseButton and not (node as BaseButton).disabled:
+	if node is BaseButton and node.focus_mode != Control.FOCUS_NONE and not node.disabled:
 		result.append(node as Control)
-	elif node is LineEdit:
+	elif node is LineEdit and node.editable:
 		result.append(node as Control)
 	for child in node.get_children():
 		_collect_menu_focus(child, result)
@@ -1368,14 +1432,7 @@ func _layout_menu() -> void:
 	if _menu.is_empty():
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
-	(_menu["atmosphere"] as ShaderMaterial).set_shader_parameter("aspect_ratio", viewport_size.x / maxf(viewport_size.y, 1.0))
-	# The open menu centers on the viewport in all themes; the dock no longer
-	# reserves space beside it. Console variants use a near-fullscreen console.
-	var console := GameSkin.is_console_variant(String(_menu.get("variant", "")))
-	var extent := Vector2(
-		clampf(viewport_size.x - 72.0, 1.0, 1360.0) if console else clampf(viewport_size.x - 56.0, 1.0, 780.0),
-		clampf(viewport_size.y - 64.0, 1.0, 820.0) if console else clampf(viewport_size.y - 48.0, 1.0, 700.0)
-	)
+	var extent := (viewport_size - Vector2(40, 36)).clamp(Vector2.ONE, Vector2(1030, 615))
 	_status_panel.offset_left = -extent.x / 2.0
 	_status_panel.offset_right = extent.x / 2.0
 	_status_panel.offset_top = -extent.y / 2.0
@@ -1385,34 +1442,8 @@ func _layout_menu() -> void:
 
 
 func _on_menu_tab_changed(_index: int) -> void:
-	if _page_tween != null:
-		_page_tween.kill()
-	var tabs := _menu["tabs"] as TabContainer
-	for index in range(tabs.get_tab_count()):
-		var other := tabs.get_tab_control(index)
-		other.modulate.a = 1.0
-		other.scale = Vector2.ONE
-	var page := tabs.get_current_tab_control()
-	page.modulate.a = 0.65
-	var nav: Array = _menu.get("nav", [])
-	if not nav.is_empty():
-		page.pivot_offset = Vector2(0.0, page.size.y * 0.5)
-		page.scale = Vector2(0.9, 1.0)
-		page.modulate.a = 0.0
-	_page_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_page_tween.tween_property(page, "modulate:a", 1.0, 0.16)
-	if not nav.is_empty():
-		_page_tween.parallel().tween_property(page, "scale:x", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	# Navigation keeps controller focus; Down enters the selected page.
-	if nav.is_empty():
-		tabs.get_tab_bar().grab_focus()
-	else:
-		for index in nav.size():
-			(nav[index] as BaseButton).set_pressed_no_signal(index == tabs.current_tab)
-		(nav[tabs.current_tab] as Control).grab_focus()
-		var title := _menu.get("page_title") as Label
-		if title != null:
-			title.text = tabs.get_tab_title(tabs.current_tab)
+	if not _panel_collapsed:
+		(_menu.tabs as TabContainer).get_tab_bar().grab_focus()
 
 
 func _exit_tree() -> void:
@@ -1486,9 +1517,9 @@ func _on_unlimited_bucket_toggled(enabled: bool) -> void:
 			var status := _excavation_world.get_status_snapshot()
 			var reason := String(status.get("voxel_capacity_override_error", "unavailable"))
 			_completion_label.text = (
-				"Cannot restore normal bucket capacity while the bucket exceeds its contract capacity; dump soil first."
+				"当前装土量超过标准斗容，请先卸土。"
 				if reason == "bucket_mass_exceeds_requested_capacity"
-				else "Unlimited bucket test mode is unavailable: %s" % reason
+				else "无限斗容测试不可用：%s" % reason
 			)
 	else:
 		_save_menu_preference("unlimited_bucket", enabled)
@@ -1551,11 +1582,11 @@ func _on_offzone_soil_toggled(enabled: bool) -> void:
 func _configure_simple_digging_selector() -> void:
 	if _simple_digging_selector == null:
 		return
-	_simple_digging_selector.add_item("简易挖掘：关闭")
+	_simple_digging_selector.add_item("关闭")
 	_simple_digging_selector.set_item_metadata(0, ProductSession.SIMPLE_DIGGING_OFF)
-	_simple_digging_selector.add_item("简易挖掘：始终生效")
+	_simple_digging_selector.add_item("始终生效")
 	_simple_digging_selector.set_item_metadata(1, ProductSession.SIMPLE_DIGGING_ALWAYS)
-	_simple_digging_selector.add_item("简易挖掘：仅辅助模式")
+	_simple_digging_selector.add_item("仅辅助模式")
 	_simple_digging_selector.set_item_metadata(2, ProductSession.SIMPLE_DIGGING_ASSIST_ONLY)
 	_simple_digging_selector.item_selected.connect(_on_simple_digging_selected)
 
@@ -1631,7 +1662,7 @@ func _sync_cutting_diagnostics_toggle() -> void:
 
 func _build_capture_controls() -> void:
 	var group := VBoxContainer.new()
-	_advanced_panel.add_child(group)
+	(_menu.capture as Control).add_child(group)
 	if not is_instance_valid(_performance_overlay):
 		_performance_overlay = preload("res://scripts/performance_overlay.gd").new()
 		_performance_overlay.capture = _performance_capture
@@ -1758,7 +1789,7 @@ func _configure_model_selector() -> void:
 	for model_id in ["sy205", "sy135", "sy80u", "sy155w"]:
 		_model_selector.add_item(UIStrings.model_name(model_id))
 		_model_selector.set_item_metadata(_model_selector.item_count - 1, model_id)
-	_model_selector.tooltip_text = "Choose an excavator model. Switching starts a fresh work session."
+	_model_selector.tooltip_text = "切换机型后会开始新作业。"
 	if not OS.get_environment("EXCAVATOR_LAUNCHER_SESSION").is_empty() and not OS.get_environment("EXCAVATOR_DEMO_MODEL").is_empty():
 		_model_selector.disabled = true
 		_model_selector.tooltip_text = "演示机型由 Launcher 管理；请停止演示后切换。"
@@ -1767,8 +1798,10 @@ func _configure_model_selector() -> void:
 
 func _configure_camera_selector() -> void:
 	_camera_selector.clear()
+	var mode_labels := {CameraRig.MODE_OPERATOR: "操作视角", CameraRig.MODE_CHASE: "跟车视角",
+		CameraRig.MODE_WORK_TOOL: "属具视角", CameraRig.MODE_INSPECTION: "检查视角", CameraRig.MODE_CAB: "驾驶室"}
 	for mode in CameraRig.MODES:
-		_camera_selector.add_item(String(CameraRig.MODE_NAMES[mode]))
+		_camera_selector.add_item(mode_labels[mode])
 		_camera_selector.set_item_metadata(_camera_selector.item_count - 1, mode)
 	_camera_selector.item_selected.connect(_on_camera_mode_selected)
 	_refresh_camera_selector()
@@ -1791,11 +1824,11 @@ func _on_camera_mode_changed(_mode: String, _display_name: String) -> void:
 
 func _refresh_camera_selector() -> void:
 	if _camera == null:
-		_camera_mode_label.text = "VIEW UNAVAILABLE"
+		_camera_mode_label.text = "视角不可用"
 		_camera_selector.disabled = true
 		_reset_view_button.disabled = true
 		return
-	_camera_mode_label.text = "VIEW"
+	_camera_mode_label.text = "视角"
 	for index in range(_camera_selector.item_count):
 		if String(_camera_selector.get_item_metadata(index)) == _camera.get_mode():
 			_camera_selector.select(index)
@@ -1821,6 +1854,7 @@ func _sync_earthwork_roughness_toggle() -> void:
 		return
 	var zone := get_parent().get_node_or_null("TerrainRoot/VoxelWorkZone") as VoxelWorkZone
 	var available := zone != null and zone.terrain_profile == &"earthwork" and _is_local_authority()
+	_earthwork_roughness_button.visible = available
 	_earthwork_roughness_button.disabled = not available
 	_earthwork_roughness_button.set_pressed_no_signal(available and zone.earthwork_roughness_enabled)
 
@@ -1839,6 +1873,7 @@ func _on_earthwork_roughness_toggled(enabled: bool) -> void:
 	_confirmation.title = "重置修坡场"
 	_confirmation.dialog_text = ("开启坡面凸起" if enabled else "关闭坡面凸起") \
 		+ "将重置地图和车辆，并清除本次挖掘、堆土及斗内土量。是否继续？"
+	_dialog_origin = get_viewport().gui_get_focus_owner()
 	_confirmation.popup_centered()
 	_confirmation.get_cancel_button().grab_focus()
 
@@ -1851,6 +1886,7 @@ func _on_reset_pressed() -> void:
 	_pending_model_id = ""
 	_confirmation.title = "重新开始作业"
 	_confirmation.dialog_text = UIStrings.reset_confirmation()
+	_dialog_origin = get_viewport().gui_get_focus_owner()
 	_confirmation.popup_centered()
 	_confirmation.get_cancel_button().grab_focus()
 
@@ -1865,6 +1901,7 @@ func _on_model_selected(index: int) -> void:
 	_pending_model_id = model_id
 	_confirmation.title = "切换挖掘机"
 	_confirmation.dialog_text = UIStrings.model_confirmation(model_id)
+	_dialog_origin = get_viewport().gui_get_focus_owner()
 	_confirmation.popup_centered()
 	_confirmation.get_cancel_button().grab_focus()
 
@@ -1914,7 +1951,7 @@ func _on_destructive_confirmed() -> void:
 		_resume_after_menu = true
 		_set_panel_collapsed(true)
 	if not accepted:
-		_completion_label.text = "Action could not be completed. Open Advanced for details."
+		_completion_label.text = "操作未完成，可在工程诊断中查看原因。"
 		_awaiting_action = ""
 	_refresh()
 
@@ -1933,7 +1970,10 @@ func _on_destructive_canceled() -> void:
 	_refresh_model_selector()
 	_refresh_map_selector()
 	_sync_earthwork_roughness_toggle()
-	(_menu["resume"] as Button).grab_focus()
+	if is_instance_valid(_dialog_origin) and _dialog_origin.is_visible_in_tree():
+		_dialog_origin.grab_focus()
+	else:
+		(_menu.resume as Button).grab_focus()
 
 
 func _configure_attachment_selector() -> void:
@@ -1949,7 +1989,7 @@ func _configure_attachment_selector() -> void:
 		for index in range(coupler_ids.size()):
 			var coupler_id := coupler_ids[index]
 			var display := _attachment_rig.coupler_display_name(coupler_id) if _attachment_rig != null else coupler_id
-			_coupler_selector.add_item("快换：%s" % display)
+			_coupler_selector.add_item(display)
 			_coupler_selector.set_item_metadata(index, coupler_id)
 		_coupler_selector.tooltip_text = "切换快换立即生效；属具列表仅显示当前快换支持的属具，不兼容的属具会自动更换。"
 		_coupler_selector.item_selected.connect(_on_coupler_selected)
@@ -1973,11 +2013,11 @@ func _populate_tool_selector() -> void:
 		for tool_id in _attachment_rig.tool_ids():
 			if not _attachment_rig.tool_supported_couplers(tool_id).has(coupler_id):
 				continue
-			_attachment_selector.add_item("属具：%s" % _attachment_rig.tool_display_name(tool_id))
+			_attachment_selector.add_item(_attachment_rig.tool_display_name(tool_id))
 			_attachment_selector.set_item_metadata(index, tool_id)
 			index += 1
 	if index == 0:
-		_attachment_selector.add_item("属具：无可用属具")
+		_attachment_selector.add_item("无可用属具")
 		_attachment_selector.set_item_metadata(0, "")
 
 
@@ -1988,7 +2028,7 @@ func _refresh_attachment_selector() -> void:
 	if _coupler_selector != null and _attachment_rig != null:
 		_coupler_selector.clear()
 		for id in _attachment_rig.coupler_ids():
-			_coupler_selector.add_item("快换：%s" % _attachment_rig.coupler_display_name(id))
+			_coupler_selector.add_item(_attachment_rig.coupler_display_name(id))
 			_coupler_selector.set_item_metadata(_coupler_selector.item_count - 1, id)
 	_populate_tool_selector()
 	if _coupler_selector != null:
@@ -2089,12 +2129,13 @@ func _on_map_selected(index: int) -> void:
 	_pending_model_id = map_id
 	_confirmation.title = "切换地图"
 	_confirmation.dialog_text = "切换地图将清空当前作业与土量，保留所选机型。是否继续？"
+	_dialog_origin = get_viewport().gui_get_focus_owner()
 	_confirmation.popup_centered()
 	_confirmation.get_cancel_button().grab_focus()
 
 
 func _on_advanced_toggled(pressed: bool) -> void:
-	(_menu["tabs"] as TabContainer).current_tab = 3 if pressed else 0
+	(_menu["tabs"] as TabContainer).current_tab = MenuLayout.Page.DIAGNOSTICS if pressed else MenuLayout.Page.SITE
 
 
 func _on_can_output_pressed() -> void:
@@ -2140,7 +2181,7 @@ func _offer_segment_save(bridge: Node) -> void:
 func _on_gateway_restart_pressed() -> void:
 	var bridge := _can_bridge()
 	if bridge == null:
-		_completion_label.text = "Gateway is unavailable."
+		_completion_label.text = "网关当前不可用。"
 		return
 	if bridge.request_gateway_restart():
 		_completion_label.text = "已请求 Launcher 重启 Gateway"
@@ -2151,10 +2192,10 @@ func _on_timed_can_pressed() -> void:
 	var bridge := _can_bridge()
 	if bridge == null or not bridge.trigger_timed_can():
 		var detail := "gateway unavailable" if bridge == null else String(bridge.get_last_gateway_error())
-		_completion_label.text = "Timed CAN frame was not started: %s" % detail
+		_completion_label.text = "CAN 定时发送未启动：%s" % detail
 		push_warning(_completion_label.text)
 		return
-	_completion_label.text = "CAN 0x18FFF100: sending at 50 Hz for 10 seconds."
+	_completion_label.text = "CAN 帧 0x18FFF100 正以 50 Hz 发送，持续 10 秒。"
 
 
 func _refresh_can_status() -> void:
@@ -2247,9 +2288,7 @@ func _set_panel_collapsed(collapsed: bool) -> void:
 		return
 	var root := _menu["root"] as Control
 	var console := GameSkin.is_console_variant(_ui_theme)
-	# Console variants keep the root alive through a short fade-out when closing;
-	# the panel content still snaps off instantly like a powered-down screen.
-	root.visible = not collapsed or (console and changed)
+	root.visible = not collapsed
 	(_menu["panel"] as Control).visible = not collapsed
 	_hud.visible = collapsed
 	_panel_toggle_button.visible = collapsed
@@ -2278,20 +2317,6 @@ func _set_panel_collapsed(collapsed: bool) -> void:
 		_menu_owns_pause = not get_tree().paused
 		get_tree().paused = true
 		(_menu["resume"] as Button).grab_focus()
-		if _menu_tween != null:
-			_menu_tween.kill()
-		if is_instance_valid(_close_tween):
-			_close_tween.kill()
-		if console:
-			_boot_menu_industrial()
-		else:
-			root.modulate.a = 0.0
-			var panel := _menu["panel"] as Control
-			panel.pivot_offset = panel.size * 0.5
-			panel.scale = Vector2(0.965, 0.965)
-			_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-			_menu_tween.tween_property(root, "modulate:a", 1.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			_menu_tween.parallel().tween_property(panel, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	else:
 		_confirmation.hide()
 		if _menu_owns_pause:
@@ -2306,56 +2331,8 @@ func _set_panel_collapsed(collapsed: bool) -> void:
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus != null:
 			focus.release_focus()
-		if console:
-			root.modulate.a = 1.0
-			_close_tween = root.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-			_close_tween.tween_property(root, "modulate:a", 0.0, 0.12)
-			_close_tween.tween_callback(_hide_menu_root_if_collapsed)
-
-
-## Power-on sequence for the industrial console: a fast display flicker,
-## an energy scanline sweeping down the plate, then staggered element cascades.
-func _boot_menu_industrial() -> void:
-	var root := _menu["root"] as Control
-	root.modulate.a = 0.0
-	_menu_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_menu_tween.tween_property(root, "modulate:a", 1.0, 0.05)
-	_menu_tween.tween_property(root, "modulate:a", 0.45, 0.035)
-	_menu_tween.tween_property(root, "modulate:a", 1.0, 0.1)
-	var backdrop := _menu.get("backdrop") as Control
-	if backdrop != null:
-		backdrop.set("scan", -0.08)
-		var sweep := backdrop.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		sweep.tween_property(backdrop, "scan", 1.08, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		sweep.tween_callback(func(): backdrop.set("scan", -1.0))
-	var boot := _menu.get("boot", {}) as Dictionary
-	var delay := 0.09
-	for item in boot.get("rail", []):
-		_cascade_in(item, delay, 0.0)
-		delay += 0.05
-	for item in boot.get("right", []):
-		_cascade_in(item, delay, 1.0)
-		delay += 0.05
-	for item in boot.get("fade", []):
-		(item as Control).modulate.a = 0.0
-		var fade := (item as Control).create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-		fade.tween_interval(delay)
-		fade.tween_property(item, "modulate:a", 1.0, 0.22)
-
-
-func _cascade_in(item: Control, delay: float, pivot_x: float) -> void:
-	item.modulate.a = 0.0
-	item.pivot_offset = Vector2(item.size.x * pivot_x, item.size.y * 0.5)
-	item.scale = Vector2(0.82, 0.82)
-	var tween := item.create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tween.tween_interval(delay)
-	tween.tween_property(item, "modulate:a", 1.0, 0.16)
-	tween.parallel().tween_property(item, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-func _hide_menu_root_if_collapsed() -> void:
-	if _panel_collapsed and not _menu.is_empty():
-		(_menu["root"] as Control).hide()
+	_sync_assist_menu()
+	_sync_slope_side_view()
 
 
 func set_panel_collapsed_for_test(collapsed: bool) -> void:
@@ -2420,11 +2397,11 @@ func _load_menu_preferences() -> void:
 
 func show_control_guide() -> void:
 	_set_panel_collapsed(false)
-	(_menu["tabs"] as TabContainer).current_tab = 1
+	(_menu["tabs"] as TabContainer).current_tab = MenuLayout.Page.GUIDE
 
 
 func _on_guide_closed() -> void:
-	(_menu["tabs"] as TabContainer).current_tab = 0
+	(_menu["tabs"] as TabContainer).current_tab = MenuLayout.Page.SITE
 	var config := ConfigFile.new()
 	config.load(preferences_path)
 	config.set_value(CONFIG_SECTION, CONFIG_GUIDE_DISMISSED, true)
@@ -2490,6 +2467,7 @@ func _refresh() -> void:
 	var status := _authority_status()
 	var lifecycle := String(status.get("lifecycle", "stopped"))
 	var model_id := String(status.get("active_model_id", _active_model_id()))
+	_menu.model.text = UIStrings.model_name(model_id)
 	var connection := String(status.get("gateway_state", "disabled")) if local_mode else String(status.get("connection_state", "disconnected"))
 	var session := String(status.get("session_id", ""))
 	var epoch := String(status.get("authority_epoch", status.get("simulation_epoch", "")))
@@ -2507,7 +2485,8 @@ func _refresh() -> void:
 	diagnostics += "\n%s" % _bucket_ground_diagnostics_text(status)
 	_diagnostics_label.text = diagnostics
 	_refresh_can_status()
-	_model_selector.tooltip_text = "%s — switching starts a fresh work session" % UIStrings.model_name(model_id)
+	if not _model_selector.disabled:
+		_model_selector.tooltip_text = "%s · 切换机型后会开始新作业" % UIStrings.model_name(model_id)
 	_refresh_soil()
 	_refresh_warning(status, lifecycle, connection)
 	_maybe_complete_action(status)
@@ -2610,25 +2589,16 @@ func _sync_assist_menu() -> void:
 	var navigation: Dictionary = status.get("navigation", {})
 	var navigation_state := String(navigation.get("state", "idle"))
 	if _navigation_label != null:
-		_navigation_label.visible = navigation_state not in ["idle", "cancelled", "completed"] and not (_product_session._chassis != null and _product_session._chassis.surface_job.active())
+		_navigation_label.visible = _panel_collapsed and navigation_state not in ["idle", "cancelled", "completed"] and not (_product_session._chassis != null and _product_session._chassis.surface_job.active())
 		var names := {"arming": "准备", "aligning": "对正方向", "driving": "行驶中", "braking": "停车中", "paused": "已暂停", "completed": "已完成", "failed": "已停止"}
 		_navigation_label.text = "自动驾驶  ·  %s  ·  %d/%d  ·  %.1f m" % [names.get(navigation_state, navigation_state), mini(int(navigation.get("index", 0)) + 1, int(navigation.get("count", 0))), int(navigation.get("count", 0)), float(navigation.get("distance_m", 0))]
 		var reasons := {"no_progress": "长时间无进展", "unsupported": "失去地面支撑", "invalid_state": "车辆状态无效", "stale_state": "车辆状态未更新", "position_tolerance": "停车或转向后偏离目标，请重新定位后启动"}
 		if navigation_state == "failed":
 			_navigation_label.text += " · " + String(reasons.get(navigation.get("reason", ""), navigation.get("reason", "")))
 	var open := bool(menu.get("open", false))
-	var was_open := _assist_menu_panel.visible
-	_assist_menu_panel.visible = open
-	if not open:
-		# Reset any mid-flight open pop so a later debug-variant open or a
-		# style rebuild never inherits a frozen half-faded panel.
-		_assist_menu_panel.modulate.a = 1.0
-		_assist_menu_panel.scale = Vector2.ONE
+	_assist_menu_panel.visible = open and _panel_collapsed
+	if not _assist_menu_panel.visible:
 		return
-	if not was_open and GameSkin.is_console_variant(_ui_theme):
-		_assist_menu_panel.modulate.a = 0.0
-		call_deferred("_pop_assist_menu")
-	var console := GameSkin.is_console_variant(_ui_theme)
 	var entries := menu.get("entries", []) as Array
 	if _assist_menu_rows.size() != entries.size():
 		for row in _assist_menu_rows:
@@ -2640,8 +2610,7 @@ func _sync_assist_menu() -> void:
 			# Activation is owned by the chassis picker state (A/Y/Enter);
 			# unfocusable rows cannot double-dispatch through ui_accept.
 			row.focus_mode = Control.FOCUS_NONE
-			if console:
-				GameSkin.apply_nav_button(row, GameSkin.accent_for(_ui_theme))
+			GameSkin.apply_nav_button(row, GameSkin.accent_for(_ui_theme))
 			var index := i
 			row.pressed.connect(_on_assist_menu_row_pressed.bind(index))
 			_assist_menu_rows_box.add_child(row)
@@ -2655,15 +2624,8 @@ func _sync_assist_menu() -> void:
 		row.disabled = state == "unavailable"
 		if state == "unavailable":
 			state_names[state] = "仅训练场普通模式"
-		row.text = "%d  %s · %s" % [i + 1, String(entry.get("label", "")), state_names.get(state, state)]
-		if console:
-			# Nav styling carries the selection: accent left bar plus lit text.
-			row.set_pressed_no_signal(i == selected)
-		elif i == selected:
-			row.add_theme_color_override("font_color", GameSkin.accent_for(_ui_theme))
-			row.text = "▶ " + row.text
-		else:
-			row.remove_theme_color_override("font_color")
+		row.text = "%s    ·    %s" % [String(entry.get("label", "")), state_names.get(state, state)]
+		row.set_pressed_no_signal(i == selected)
 
 
 func _on_assist_menu_row_pressed(index: int) -> void:
@@ -2678,7 +2640,7 @@ func _sync_slope_side_view() -> void:
 	var status := _product_session.get_status_snapshot() if _product_session != null else {}
 	var view := status.get("assist_view", {}) as Dictionary
 	var mode := String(view.get("mode", ""))
-	_slope_side_view.visible = (mode == "preview" or mode == "active" or mode == "level") and not (_dtm != null and _dtm.visible)
+	_slope_side_view.visible = _panel_collapsed and (mode == "preview" or mode == "active" or mode == "level") and not (_dtm != null and _dtm.visible)
 	if _slope_side_view.visible:
 		_slope_side_view.set_view(view)
 
@@ -2777,10 +2739,10 @@ func _maybe_complete_action(status: Dictionary) -> void:
 	var generation := int(status.get("generation", -1))
 	var model_id := String(status.get("active_model_id", ""))
 	if _awaiting_action == "reset" and generation > _awaiting_generation:
-		_completion_label.text = "Work session reset complete. Return controls to neutral to continue."
+		_completion_label.text = "作业已重置，操纵杆回中后可继续驾驶。"
 		_awaiting_action = ""
 	elif _awaiting_action == "model_switch" and model_id == _awaiting_model_id and generation > _awaiting_generation:
-		_completion_label.text = "%s ready. Return controls to neutral to continue." % UIStrings.model_name(model_id)
+		_completion_label.text = "%s 已就绪，操纵杆回中后可继续驾驶。" % UIStrings.model_name(model_id)
 		_awaiting_action = ""
 
 
@@ -2813,6 +2775,7 @@ func _is_local_authority() -> bool:
 
 
 func _set_prompt_mode(value: String) -> void:
+	_set_menu_hint(value)
 	if value == _prompt_mode or value not in ["keyboard", "gamepad"]:
 		return
 	_prompt_mode = value
@@ -2839,8 +2802,25 @@ func _operation_color(value: String) -> Color:
 	return Color("e8eef3")
 
 
+func _set_menu_hint(source: String) -> void:
+	if _menu_hint_source == source:
+		return
+	_menu_hint_source = source
+	_refresh_menu_hint()
+
+
+func _refresh_menu_hint() -> void:
+	if not _menu.has("hint"):
+		return
+	match _menu_hint_source:
+		"cab": _menu.hint.text = "左杆选择　右手柄左键确认　面板 1 返回"
+		"gamepad": _menu.hint.text = "LB / RB 翻页　 A 确认　 B 返回"
+		_: _menu.hint.text = "Tab 切换焦点　 Enter 确认　 Esc 返回"
+
+
 func _refresh_prompt_copy() -> void:
 	var wheeled := _chassis != null and String(_chassis.peek_runtime_snapshot().get("locomotion_mode", "")) == "wheeled"
+	_refresh_menu_hint()
 	if _hud != null:
 		_hud.set_wheeled_mode(wheeled)
 		_hud.set_prompt_mode(_prompt_mode)

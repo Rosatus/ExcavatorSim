@@ -99,7 +99,7 @@ func _run() -> void:
 		_verify_quality("performance", 0.67, "theme " + theme)
 		_verify_reconstruction("fsr2", "theme " + theme)
 		ui._on_advanced_toggled(true)
-		check((ui._menu["tabs"] as TabContainer).current_tab == 3, "advanced action uses reordered page")
+		check((ui._menu["tabs"] as TabContainer).current_tab == ui.MenuLayout.Page.DIAGNOSTICS, "advanced action uses reordered page")
 	ui._set_panel_collapsed(true)
 	await _reload_scene()
 	_verify_quality("performance", 0.67, "scene reload")
@@ -199,12 +199,13 @@ func _reload_scene() -> void:
 
 func _verify_menu(label: String) -> void:
 	var tabs := ui._menu["tabs"] as TabContainer
-	check(tabs.get_tab_count() == 4, label + " four pages")
-	for index in 4:
-		check(tabs.get_tab_title(index) == ["设备与设置", "操作说明", "视频设置", "高级工具"][index], label + " page order")
-	check(ui.get_control_for_test("video_page") == tabs.get_tab_control(2), label + " semantic video page lookup")
+	var titles := ["作业现场", "设备与操控", "作业辅助", "画面与声音", "操作指南", "工程诊断"]
+	check(tabs.get_tab_count() == titles.size(), label + " page count")
+	for index in titles.size():
+		check(tabs.get_tab_title(index) == titles[index], label + " page order")
+	check(ui.get_control_for_test("video_page") == tabs.get_tab_control(ui.MenuLayout.Page.DISPLAY), label + " semantic video page lookup")
 	ui._set_panel_collapsed(false)
-	tabs.current_tab = 2
+	tabs.current_tab = ui.MenuLayout.Page.DISPLAY
 	var focusables: Array[Control] = []
 	ui._collect_menu_focus(tabs.get_current_tab_control(), focusables)
 	for key in ["quality_selector", "render_scale_selector", "reconstruction_selector", "window_mode_selector", "fps_limit_selector"]:
@@ -213,14 +214,10 @@ func _verify_menu(label: String) -> void:
 	joy.button_index = JOY_BUTTON_RIGHT_SHOULDER
 	joy.pressed = true
 	ui._input(joy)
-	check(tabs.current_tab == 3, label + " controller video-to-advanced navigation")
+	check(tabs.current_tab == ui.MenuLayout.Page.GUIDE, label + " controller next page")
 	joy.button_index = JOY_BUTTON_LEFT_SHOULDER
 	ui._input(joy)
-	check(tabs.current_tab == 2, label + " controller advanced-to-video navigation")
-	var nav: Array = ui._menu.get("nav", [])
-	if not nav.is_empty():
-		check(nav[2].text.contains("视频设置") and nav[3].text.contains("高级工具"), label + " sidebar order")
-		check(ui._menu["page_title"].text == "视频设置", label + " sidebar title")
+	check(tabs.current_tab == ui.MenuLayout.Page.DISPLAY, label + " controller previous page")
 	ui._set_panel_collapsed(true)
 
 

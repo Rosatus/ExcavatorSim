@@ -42,6 +42,29 @@ func _run() -> void:
 	pad.pressed = true
 	root.push_input(pad)
 	_check(root.gui_get_focus_owner() == resume, "D-pad must still return one entry")
+	for viewport_size in [Vector2i(760, 600), Vector2i(1280, 720)]:
+		root.size = viewport_size
+		root.content_scale_size = viewport_size
+		for index in tabs.get_tab_count():
+			tabs.current_tab = index
+			await process_frame
+			await process_frame
+			var scroll := tabs.get_current_tab_control() as ScrollContainer
+			var bounds := scroll.get_global_rect()
+			var columns := scroll.get_child(0) as BoxContainer
+			_check(columns.vertical == (bounds.size.x < 800), "page columns fit available space")
+			_check(Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(ui._status_panel.get_global_rect()), "menu fits viewport")
+			var controls: Array[Control] = []
+			ui._collect_menu_focus(scroll, controls)
+			for control in controls:
+				var rect := control.get_global_rect()
+				_check(rect.position.x >= bounds.position.x and rect.end.x <= bounds.end.x + 1, "%s fits page %s" % [control.name, scroll.name])
+	tabs.current_tab = ui.MenuLayout.Page.DISPLAY
+	var theme_control := ui._menu.theme_selector as OptionButton
+	theme_control.grab_focus()
+	ui.set_ui_theme_for_test("industrial")
+	await process_frame
+	_check(ui._menu.tabs.current_tab == ui.MenuLayout.Page.DISPLAY and root.gui_get_focus_owner() == ui._menu.theme_selector, "theme selector keeps context and keyboard focus")
 	ui.set_panel_collapsed_for_test(true)
 	scene.queue_free()
 	await process_frame
