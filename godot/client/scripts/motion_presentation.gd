@@ -317,6 +317,10 @@ func get_active_model_id() -> String:
 	return _active_model_id
 
 
+func get_active_visual_root() -> Node3D:
+	return _asset_root
+
+
 func native_tool_available() -> bool:
 	return String(_manifest.get("runtime_policy", {}).get("native_tool", "")) != "none"
 

@@ -62,9 +62,8 @@ var _prompt_mode := "keyboard"
 var _ignore_model_selection := false
 var _pending_action := ""
 var _dialog_origin: Control
-var _pending_model_id := ""
+var _pending_map_id := ""
 var _awaiting_action := ""
-var _awaiting_model_id := ""
 var _awaiting_generation := -1
 var _soil_generation_key := ""
 var _current_fill_ratio := 0.0
@@ -317,7 +316,8 @@ func _ready() -> void:
 	_wire_built_menu()
 	_build_capture_controls()
 	_hud = $ControlInputHUD as ControlInputHUD
-	_hud.set_theme_variant(_ui_theme)
+	_hud.set_theme_variant(_load_ui_theme(GameSkin.VARIANT_DEBUG))
+	_hud.set_guide_expanded(_menu.input_guide.button_pressed)
 	_advanced_panel.visible = true
 	get_viewport().size_changed.connect(_layout_menu)
 	_layout_menu()
@@ -362,7 +362,7 @@ func _ready() -> void:
 
 
 func _apply_dialog_theme() -> void:
-	_confirmation.theme = GameSkin.create(_ui_theme)
+	_confirmation.theme = GameSkin.work_surface(_ui_theme)
 	_confirmation.ok_button_text = "确认"
 	_confirmation.cancel_button_text = "取消"
 	_style_assist_menu()
@@ -374,7 +374,7 @@ func _apply_dialog_theme() -> void:
 func _build_assist_menu() -> void:
 	_navigation_label = Label.new()
 	_navigation_label.name = "NavigationStatus"
-	_navigation_label.position = Vector2(24, 80)
+	_navigation_label.position = Vector2(28, 54)
 	_navigation_label.custom_minimum_size = Vector2(320, 30)
 	_navigation_label.size.x = 320
 	_navigation_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -429,7 +429,9 @@ func _style_assist_menu() -> void:
 	if _assist_menu_panel == null:
 		return
 	_assist_menu_panel.theme = GameSkin.work_surface(_ui_theme)
-	_assist_menu_title.add_theme_font_size_override("font_size", 22)
+	_assist_menu_panel.add_theme_stylebox_override("panel", GameSkin.instrument_plate(16))
+	_assist_menu_title.add_theme_font_override("font", GameSkin.typeface(700))
+	_assist_menu_title.add_theme_font_size_override("font_size", 26)
 	_assist_menu_hint.add_theme_color_override("font_color", GameSkin.MUTED)
 	for row in _assist_menu_rows:
 		row.queue_free()
@@ -693,6 +695,11 @@ func _build_slope_side_view() -> void:
 
 
 func _wire_built_menu() -> void:
+	var config := ConfigFile.new()
+	config.load(preferences_path)
+	(_menu.input_guide as CheckButton).set_pressed_no_signal(bool(config.get_value(CONFIG_SECTION_UI, "expanded_input_guide", true)))
+	(_menu.input_guide as CheckButton).toggled.connect(_set_input_guide)
+	_menu.page_heading.text = MenuLayout.PAGE_TITLES[_menu.tabs.current_tab]
 	var clearance_toggle := _menu["clearance_toggle"] as CheckButton
 	clearance_toggle.set_pressed_no_signal(_clearance_enabled)
 	clearance_toggle.toggled.connect(_on_tooth_clearance_toggled)
@@ -710,14 +717,21 @@ func _wire_built_menu() -> void:
 	var dock := _menu.get("hardware") as Control
 	if dock != null:
 		dock.resized.connect(_layout_menu)
+	if _hud != null:
+		_hud.set_guide_expanded(_menu.input_guide.button_pressed)
 
 
-func _load_ui_theme() -> String:
+func _set_input_guide(expanded: bool) -> void:
+	_hud.set_guide_expanded(expanded)
+	_save_menu_preference("expanded_input_guide", expanded)
+
+
+func _load_ui_theme(fallback := GameSkin.VARIANT_INDUSTRIAL) -> String:
 	var config := ConfigFile.new()
 	if config.load(preferences_path) != OK:
-		return GameSkin.VARIANT_DEBUG
-	var variant := String(config.get_value(CONFIG_SECTION_UI, CONFIG_UI_THEME, GameSkin.VARIANT_DEBUG))
-	return variant if variant in GameSkin.VARIANTS else GameSkin.VARIANT_DEBUG
+		return fallback
+	var variant := String(config.get_value(CONFIG_SECTION_UI, CONFIG_UI_THEME, fallback))
+	return variant if variant in GameSkin.VARIANTS else fallback
 
 
 func _configure_theme_selector() -> void:
@@ -749,8 +763,12 @@ func _on_ui_theme_selected(index: int) -> void:
 
 
 func _apply_ui_theme(variant: String) -> void:
-	if variant not in GameSkin.VARIANTS or variant == _ui_theme:
+	if variant not in GameSkin.VARIANTS:
 		_refresh_theme_selector()
+		return
+	if variant == _ui_theme:
+		_save_menu_preference(CONFIG_UI_THEME, variant)
+		_hud.set_theme_variant(variant)
 		return
 	_ui_theme = variant
 	var config := ConfigFile.new()
@@ -1014,7 +1032,7 @@ func _rebuild_menu_theme() -> void:
 	if is_instance_valid(_confirmation):
 		_confirmation.hide()
 	_pending_action = ""
-	_pending_model_id = ""
+	_pending_map_id = ""
 	var stale: Array[Node] = []
 	for key in ["root", "hardware"]:
 		var node := _menu.get(key) as Node
@@ -1043,7 +1061,7 @@ func _rebuild_menu_theme() -> void:
 	_wire_built_menu()
 	_build_capture_controls()
 	_advanced_panel.visible = true
-	_hud.set_theme_variant(_ui_theme)
+	_hud.set_theme_variant(_load_ui_theme(GameSkin.VARIANT_DEBUG))
 	if _slope_side_view != null:
 		_slope_side_view.set_theme_variant(_ui_theme)
 	if _dtm != null:
@@ -1333,6 +1351,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and not _confirmation.visible:
+		if event.keycode == KEY_F1 and _panel_collapsed and _hud.is_visible_in_tree():
+			_menu.input_guide.button_pressed = not _hud.guide_expanded
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_F12:
 			_on_capture_pressed()
 			get_viewport().set_input_as_handled()
@@ -1438,7 +1460,8 @@ func _layout_menu() -> void:
 	if _menu.is_empty():
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
-	var extent := (viewport_size - Vector2(40, 36)).clamp(Vector2.ONE, Vector2(1030, 615))
+	var inset := Vector2(40, 36) if viewport_size.x < 1180 else Vector2(90, 80)
+	var extent := (viewport_size - inset).clamp(Vector2.ONE, Vector2(1590, 744))
 	_status_panel.offset_left = -extent.x / 2.0
 	_status_panel.offset_right = extent.x / 2.0
 	_status_panel.offset_top = -extent.y / 2.0
@@ -1447,7 +1470,8 @@ func _layout_menu() -> void:
 	_panel_toggle_button.size = Vector2(160, 42)
 
 
-func _on_menu_tab_changed(_index: int) -> void:
+func _on_menu_tab_changed(index: int) -> void:
+	_menu.page_heading.text = MenuLayout.PAGE_TITLES[index]
 	if not _panel_collapsed:
 		(_menu.tabs as TabContainer).get_tab_bar().grab_focus()
 
@@ -1874,7 +1898,7 @@ func _on_earthwork_roughness_toggled(enabled: bool) -> void:
 		return
 	_set_panel_collapsed(false)
 	_pending_action = "earthwork_roughness"
-	_pending_model_id = ""
+	_pending_map_id = ""
 	_pending_earthwork_roughness = enabled
 	_confirmation.title = "重置修坡场"
 	_confirmation.dialog_text = ("开启坡面凸起" if enabled else "关闭坡面凸起") \
@@ -1889,7 +1913,7 @@ func _on_reset_pressed() -> void:
 	if _confirmation.visible:
 		return
 	_pending_action = "reset"
-	_pending_model_id = ""
+	_pending_map_id = ""
 	_confirmation.title = "重新开始作业"
 	_confirmation.dialog_text = UIStrings.reset_confirmation()
 	_dialog_origin = get_viewport().gui_get_focus_owner()
@@ -1898,31 +1922,30 @@ func _on_reset_pressed() -> void:
 
 
 func _on_model_selected(index: int) -> void:
-	if _ignore_model_selection or _confirmation.visible:
+	if _ignore_model_selection or _model_selector.disabled or _confirmation.visible:
 		return
 	var model_id := String(_model_selector.get_item_metadata(index))
-	if model_id == _active_model_id():
+	if model_id == _selected_model_id():
 		return
-	_pending_action = "model_switch"
-	_pending_model_id = model_id
-	_confirmation.title = "切换挖掘机"
-	_confirmation.dialog_text = UIStrings.model_confirmation(model_id)
-	_dialog_origin = get_viewport().gui_get_focus_owner()
-	_confirmation.popup_centered()
-	_confirmation.get_cancel_button().grab_focus()
+	var accepted := false
+	if _product_session != null and _is_local_authority():
+		accepted = _product_session.request_model_switch(model_id)
+	elif _motion_client != null:
+		accepted = _motion_client.request_model_switch(model_id)
+	_completion_label.text = "" if accepted else "切换机型失败，可在工程诊断中查看原因。"
+	_refresh_model_selector()
 
 
 func _on_destructive_confirmed() -> void:
 	if _pending_action == "map_switch":
 		var catalog := get_node("/root/MapCatalog")
-		if not catalog.select_map(_pending_model_id, _active_model_id()):
+		if not catalog.select_map(_pending_map_id, _active_model_id()):
 			_completion_label.text = catalog.last_error
 		_pending_action = ""
-		_pending_model_id = ""
+		_pending_map_id = ""
 		return
 	var status := _authority_status()
 	_awaiting_action = _pending_action
-	_awaiting_model_id = _pending_model_id
 	_awaiting_generation = int(status.get("generation", -1))
 	var accepted := true
 	if _pending_action == "earthwork_roughness":
@@ -1944,15 +1967,8 @@ func _on_destructive_confirmed() -> void:
 			_motion_client.request_reset()
 		else:
 			accepted = false
-	elif _pending_action == "model_switch":
-		if _product_session != null and _is_local_authority():
-			accepted = _product_session.request_model_switch(_pending_model_id)
-		elif _motion_client != null:
-			accepted = _motion_client.request_model_switch(_pending_model_id)
-		else:
-			accepted = false
 	_pending_action = ""
-	_pending_model_id = ""
+	_pending_map_id = ""
 	if accepted:
 		_resume_after_menu = true
 		_set_panel_collapsed(true)
@@ -1972,7 +1988,7 @@ func _on_confirmation_input(event: InputEvent) -> void:
 
 func _on_destructive_canceled() -> void:
 	_pending_action = ""
-	_pending_model_id = ""
+	_pending_map_id = ""
 	_refresh_model_selector()
 	_refresh_map_selector()
 	_sync_earthwork_roughness_toggle()
@@ -2132,7 +2148,7 @@ func _on_map_selected(index: int) -> void:
 	if _confirmation.visible or map_id == catalog.active_map_id:
 		return
 	_pending_action = "map_switch"
-	_pending_model_id = map_id
+	_pending_map_id = map_id
 	_confirmation.title = "切换地图"
 	_confirmation.dialog_text = "切换地图将清空当前作业与土量，保留所选机型。是否继续？"
 	_dialog_origin = get_viewport().gui_get_focus_owner()
@@ -2473,7 +2489,9 @@ func _refresh() -> void:
 	var status := _authority_status()
 	var lifecycle := String(status.get("lifecycle", "stopped"))
 	var model_id := String(status.get("active_model_id", _active_model_id()))
-	_menu.model.text = UIStrings.model_name(model_id)
+	if _hud != null:
+		_hud.set_machine(UIStrings.model_name(model_id))
+	_menu.model.text = UIStrings.model_name(model_id) if not _menu.showcase.visible else (_menu.map_selector as OptionButton).text.trim_prefix("地图：")
 	var connection := String(status.get("gateway_state", "disabled")) if local_mode else String(status.get("connection_state", "disconnected"))
 	var session := String(status.get("session_id", ""))
 	var epoch := String(status.get("authority_epoch", status.get("simulation_epoch", "")))
@@ -2667,6 +2685,7 @@ func _sync_unlimited_bucket_toggle(status: Dictionary = {}) -> void:
 func _refresh_soil(status: Dictionary = {}) -> void:
 	if _excavation_world == null:
 		_operation_label.text = "SOIL STATUS UNAVAILABLE"
+		if _hud != null: _hud.set_bucket_reading(-1, 0, "土量不可用")
 		_bucket_status_label.text = "Bucket payload unavailable"
 		_bucket_fill.value = 0.0
 		_bucket_volume_label.text = "Bucket soil: unavailable"
@@ -2690,6 +2709,7 @@ func _refresh_soil(status: Dictionary = {}) -> void:
 	var capacity := maxf(0.0, visual_capacity)
 	var operation := _derive_operation(status, fill_ratio)
 	_operation_label.text = UIStrings.operation_text(operation)
+	if _hud != null: _hud.set_bucket_reading(fill_ratio, volume, _operation_label.text)
 	_operation_label.add_theme_color_override("font_color", _operation_color(operation))
 	_bucket_status_label.text = "斗载   %d%%     /     %.2f m³" % [roundi(fill_ratio * 100.0), volume]
 	_bucket_fill.value = fill_ratio * 100.0
@@ -2743,23 +2763,27 @@ func _maybe_complete_action(status: Dictionary) -> void:
 	if _awaiting_action.is_empty():
 		return
 	var generation := int(status.get("generation", -1))
-	var model_id := String(status.get("active_model_id", ""))
 	if _awaiting_action == "reset" and generation > _awaiting_generation:
 		_completion_label.text = "作业已重置，操纵杆回中后可继续驾驶。"
-		_awaiting_action = ""
-	elif _awaiting_action == "model_switch" and model_id == _awaiting_model_id and generation > _awaiting_generation:
-		_completion_label.text = "%s 已就绪，操纵杆回中后可继续驾驶。" % UIStrings.model_name(model_id)
 		_awaiting_action = ""
 
 
 func _refresh_model_selector() -> void:
 	_ignore_model_selection = true
-	var selected := _active_model_id()
+	var selected := _selected_model_id()
 	for index in range(_model_selector.item_count):
 		if String(_model_selector.get_item_metadata(index)) == selected:
 			_model_selector.select(index)
 			break
 	_ignore_model_selection = false
+
+
+func _selected_model_id() -> String:
+	# A compatibility-session switch negotiates asynchronously. Keep the last
+	# choice selected while the rendered machine still represents the old session.
+	if _motion_client != null and not _is_local_authority():
+		return _motion_client.get_desired_model_id()
+	return _active_model_id()
 
 
 func _active_model_id() -> String:

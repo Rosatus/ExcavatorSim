@@ -105,7 +105,7 @@ separation and profile behavior; appearance is human-reviewed.
 
 Construction source assets live in the independent `godot/worldbuilding/construction` project, never inside the client asset tree. Scoped LFS rules cover its binary source files. Runtime data uses `res://maps/construction/`; the optional pack must not override host settings, addons or global script classes.
 
-`MapCatalog` mounts `<executable-directory>/maps/construction.pck` with replacement disabled (editor: `godot/dist/maps`). Main-scene `main_map.gd` configures the chosen map before child initialization. Switching reloads the scene with a retained model ID and clears SceneTree menu pause; missing packs leave training usable. UI confirmation follows the same ownership policy as destructive model/reset actions.
+`MapCatalog` mounts `<executable-directory>/maps/construction.pck` with replacement disabled (editor: `godot/dist/maps`). Main-scene `main_map.gd` configures the chosen map before child initialization. Switching reloads the scene with a retained model ID and clears SceneTree menu pause; missing packs leave training usable. Map-switch confirmation follows the reset dialog ownership policy.
 
 Observed debug availability correction (2026-11-05): editor play does support
 both optional maps; having PCKs only in `godot/dist/windows/maps` is insufficient.

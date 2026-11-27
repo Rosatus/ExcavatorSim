@@ -1,6 +1,7 @@
 extends RefCounted
 
 const GameSkin := preload("res://scripts/game_ui_theme.gd")
+const MachineShowcase := preload("res://scripts/machine_showcase.gd")
 enum Page { SITE, EQUIPMENT, GUIDANCE, DISPLAY, GUIDE, DIAGNOSTICS }
 const PAGE_TITLES := ["作业现场", "设备与操控", "作业辅助", "画面与声音", "操作指南", "工程诊断"]
 
@@ -14,21 +15,28 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.theme = GameSkin.create(variant)
 	var shade := ColorRect.new()
-	shade.color = Color("101815", 0.54)
+	var backdrop := ShaderMaterial.new()
+	backdrop.shader = preload("res://shaders/menu_atmosphere.gdshader")
+	shade.material = backdrop
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	panel.reparent(root)
-	panel.theme = GameSkin.work_surface(variant)
-	var sheet := GameSkin.box(Color("19231f"), 12, 24)
-	sheet.border_color = Color("495249")
-	sheet.set_border_width_all(1)
-	sheet.shadow_color = Color(0.02, 0.04, 0.03, 0.36)
-	sheet.shadow_size = 14
-	panel.add_theme_stylebox_override("panel", sheet)
+	panel.add_theme_stylebox_override("panel", GameSkin.box(Color.TRANSPARENT, 0, 0))
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 36)
+	panel.add_child(layout)
+	var presentation := ui.get_node_or_null("../MotionPresentation") as MotionPresentation
+	var rig := ui.get_node_or_null(ui.attachment_rig_path) as AttachmentRig
+	var showcase := MachineShowcase.new()
+	showcase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	showcase.size_flags_stretch_ratio = 0.55
+	layout.add_child(showcase)
+	showcase.bind(presentation, rig)
 	var body := VBoxContainer.new()
-	panel.add_child(body)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(body)
 	var header := HBoxContainer.new()
 	header.custom_minimum_size.y = 52
 	body.add_child(header)
@@ -37,7 +45,7 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.add_theme_font_override("font", GameSkin.typeface(700))
-	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_font_size_override("font_size", 40)
 	var model := GameSkin.caption("")
 	model.autowrap_mode = TextServer.AUTOWRAP_OFF
 	model.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -48,13 +56,17 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	var hardware: PanelContainer
 	var lamp := old.get_node("Tools/PC001HandshakeStatus") as Control
 	if GameSkin.is_console_variant(variant):
+		var link_label := GameSkin.caption("PC001")
+		link_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		header.add_child(link_label)
 		lamp.reparent(header)
 	else:
 		hardware = PanelContainer.new()
 		hardware.name = "HardwareDock"
-		hardware.theme = root.theme
+		hardware.theme = GameSkin.work_surface(variant, true)
+		hardware.add_theme_stylebox_override("panel", GameSkin.instrument_plate(8, 0.92))
 		ui.add_child(hardware)
-		hardware.position = Vector2(28, 28)
+		hardware.position = Vector2(28, 54)
 		hardware.custom_minimum_size.x = 320
 		var dock := VBoxContainer.new()
 		hardware.add_child(dock)
@@ -64,9 +76,11 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 		protocol_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 		connection.add_child(protocol_label)
 		lamp.reparent(connection)
+		var commands := HBoxContainer.new()
+		dock.add_child(commands)
 		for key in ["CANOutputToggle", "GatewayRestartButton"]:
 			var button := old.get_node("Tools/" + key) as Button
-			move(button, dock)
+			move(button, commands)
 			button.focus_mode = Control.FOCUS_NONE
 	var resume := Button.new()
 	resume.name = "Resume"
@@ -76,7 +90,7 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	tabs.name = "Pages"
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(tabs)
-	var result := {"root": root, "panel": panel, "tabs": tabs, "resume": resume, "hardware": hardware, "variant": variant, "model": model}
+	var result := {"root": root, "panel": panel, "tabs": tabs, "resume": resume, "hardware": hardware, "variant": variant, "model": model, "showcase": showcase, "page_heading": title}
 
 	var site := page(tabs, Page.SITE)
 	var terrain := section(site[0], "训练场地")
@@ -94,6 +108,17 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	reset_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 
 	var equipment := page(tabs, Page.EQUIPMENT)
+	var inline_showcase := MachineShowcase.new()
+	inline_showcase.name = "InlineMachineShowcase"
+	inline_showcase.compact = true
+	inline_showcase.custom_minimum_size.y = 242
+	equipment[0].add_child(inline_showcase)
+	inline_showcase.bind(presentation, rig)
+	var fit_showcase := func():
+		showcase.visible = panel.size.x >= 1150
+		inline_showcase.visible = not showcase.visible
+	panel.resized.connect(fit_showcase)
+	fit_showcase.call()
 	var machine := section(equipment[0], "机型与属具")
 	move(old.get_node("Header/ModelSelector"), setting_row(machine, "机型"))
 	result.coupler_selector = selector(machine, "CouplerSelector", "快换")
@@ -129,6 +154,7 @@ static func build(ui: CanvasLayer, variant: String = GameSkin.VARIANT_DEBUG) -> 
 	camera_row.add_theme_constant_override("separation", 12)
 	(camera_row.get_node("Mode") as Label).custom_minimum_size.x = 98
 	result.theme_selector = selector(view, "ThemeSelector", "界面主题")
+	result.input_guide = toggle(view, "ShowInputGuide", "展开驾驶键位图", "行驶时显示完整键位或手柄图。F1 快速切换。")
 	move(old.get_node("Tools/MuteAudio"), section(display[1], "声音"))
 
 	var manual := page(tabs, Page.GUIDE)

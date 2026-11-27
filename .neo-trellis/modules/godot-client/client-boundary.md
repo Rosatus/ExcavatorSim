@@ -2307,8 +2307,9 @@ ProductSession.request_model_switch(model_id: String) -> bool
 - In `main.tscn`, `MotionOperatorUI` owns F6/F7/F8 routing. ProductSession and
   MotionClient retain embeddable lifecycle-input defaults, but their scene
   instances disable direct routing so F8 cannot bypass product confirmation.
-- Reset and model switch do not dispatch before explicit confirmation. Success
-  is reported only after an authoritative generation/model transition. Cancel,
+- Reset dispatches after confirmation and reports the authoritative generation change.
+  The 2026-11-27 model-selection revision supersedes the former confirmation
+  requirement for machine changes. Selection switches immediately within the paused menu. Cancel,
   rejection, focus loss, pause, gateway failure, and neutral re-arm never mutate
   soil from UI code and resynchronize from authority snapshots.
 
@@ -2317,8 +2318,9 @@ ProductSession.request_model_switch(model_id: String) -> bool
 | Condition | Required behavior |
 |---|---|
 | Selected soil snapshot unavailable | Show unavailable/empty operator state; do not inspect visual representatives |
-| Reset/model choice pending | Preserve generation/model until confirmation |
-| Authority transition completes | Clear stale soil UI and show one completion/re-arm message |
+| Reset pending | Preserve generation until confirmation |
+| Machine selected in equipment menu | Apply once; stay paused on the current page |
+| Authority transition completes | Refresh soil UI; show completion feedback for reset only |
 | Focus lost, stopped/paused, or neutral not armed | Show concise recovery guidance for the active device; motion stays safely gated |
 | Gateway disconnected | Show operator recovery by default and connection details only in Advanced |
 | Preference read/write fails | Guide remains usable for the current run; startup continues |

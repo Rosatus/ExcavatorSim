@@ -48,7 +48,8 @@ func _run() -> void:
 	drag.pressed = true
 	camera._unhandled_input(drag)
 	check(camera._dragging, "camera drag setup failed")
-	check(ui._can_output_button.is_visible_in_tree() and ui._gateway_button.is_visible_in_tree() and ui._pc001_handshake_lamp.is_visible_in_tree(), "hardware controls not persistent during driving")
+	ui.set_ui_theme_for_test("debug")
+	check(ui._can_output_button.is_visible_in_tree() and ui._gateway_button.is_visible_in_tree() and ui._pc001_handshake_lamp.is_visible_in_tree(), "debug hardware controls not persistent during driving")
 	var epoch := session.authority_epoch
 	key(ui, KEY_ESCAPE)
 	check(paused and session.lifecycle == "paused", "menu did not pause simulation")
@@ -118,11 +119,22 @@ func _run() -> void:
 	check(paused, "controller menu failed")
 	var generation := session.generation
 	var prior_model := session.active_model_id
-	ui._on_model_selected(1 if prior_model == "sy205" else 0)
-	check(ui._confirmation.visible, "model change bypassed confirmation")
-	joy.button_index = JOY_BUTTON_B
-	ui._confirmation.window_input.emit(joy)
-	check(not ui._confirmation.visible and session.active_model_id == prior_model and session.generation == generation and paused, "dialog B did not cancel only model change")
+	ui._menu.tabs.current_tab = ui.MenuLayout.Page.EQUIPMENT
+	ui._model_selector.grab_focus()
+	var choice := 1 if prior_model == "sy205" else 0
+	ui._model_selector.select(choice)
+	ui._model_selector.item_selected.emit(choice)
+	await process_frame
+	check(session.active_model_id == ui._model_selector.get_item_metadata(choice) and session.generation == generation + 1, "one selection applies exactly one switch")
+	check(paused and session.lifecycle == "paused" and not ui.is_panel_collapsed_for_test(), "switch must retain the menu pause")
+	check(ui._menu.tabs.current_tab == ui.MenuLayout.Page.EQUIPMENT and root.gui_get_focus_owner() == ui._model_selector, "switch lost equipment page or focus")
+	check(not ui._confirmation.visible and ui._completion_label.text.is_empty(), "successful switch should be silent")
+	ui._model_selector.item_selected.emit(choice)
+	check(session.generation == generation + 1, "reselecting current model should not reset the job")
+	key(ui, KEY_ESCAPE)
+	check(not paused and session.lifecycle == "running", "operator must be able to resume explicitly after switching")
+	key(ui, KEY_ESCAPE)
+	generation = session.generation
 	ui._on_reset_pressed()
 	check(ui._confirmation.visible and session.generation == generation, "reset bypassed confirmation")
 	ui._confirmation.hide()

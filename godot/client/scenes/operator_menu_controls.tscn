@@ -206,6 +206,7 @@ theme_override_constants/separation = 4
 [node name="Lamp" type="Panel" parent="StatusPanel/Margin/VBox/Tools/PC001HandshakeStatus"]
 custom_minimum_size = Vector2(12, 12)
 layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 self_modulate = Color(0.937255, 0.32549, 0.313726, 1)
 theme_override_styles/panel = SubResource("StyleBoxFlat_ict_lamp")
@@ -213,7 +214,7 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_ict_lamp")
 [node name="Label" type="Label" parent="StatusPanel/Margin/VBox/Tools/PC001HandshakeStatus"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 14
 text = "未连接"
 vertical_alignment = 1
 

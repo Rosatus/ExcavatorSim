@@ -428,6 +428,7 @@ func _sync_cab_transparency() -> void:
 				if not source is BaseMaterial3D:
 					continue
 				var transparent := source.duplicate() as BaseMaterial3D
+				transparent.set_meta(&"cab_exterior_material", source)
 				transparent.resource_local_to_scene = true
 				transparent.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				var color := transparent.albedo_color
@@ -439,6 +440,15 @@ func _sync_cab_transparency() -> void:
 					"previous": mesh_instance.get_surface_override_material(surface),
 				})
 				mesh_instance.set_surface_override_material(surface, transparent)
+
+
+## The cockpit fade is camera-local. Exterior views retain the original surface,
+## including authored alpha (glass and decals) and equipment-specific overrides.
+static func exterior_surface_override(instance: MeshInstance3D, surface: int) -> Material:
+	var override := instance.get_surface_override_material(surface)
+	if override != null and override.has_meta(&"cab_exterior_material"):
+		return override.get_meta(&"cab_exterior_material") as Material
+	return override
 
 
 func _restore_cab_transparency() -> void:
