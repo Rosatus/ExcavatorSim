@@ -18,6 +18,9 @@ var INITIAL_SURFACE_Y := Defaults.INITIAL_SURFACE_Y
 var terrain_profile: StringName = &"pit"
 var earthwork_roughness_enabled := true
 var perimeter_inset_m := 0.0
+var formed_surface_heights: Dictionary = {}
+var formed_surface_scale_m := DEFAULT_VOXEL_SCALE_M
+var formed_surface_bounds := Rect2i()
 const APPROACH_DEPTH_M := 8.0
 const ENTRANCE_WIDTH_M := 8.0
 const DEFAULT_VOXEL_SCALE_M := 0.125
@@ -68,6 +71,37 @@ func owns_world_position(world_position: Vector3) -> bool:
 
 
 func original_surface_height_at(world_xz: Vector2) -> float:
+	if not formed_surface_heights.is_empty():
+		var formed := formed_height_at(world_xz, NAN)
+		if is_finite(formed):
+			return formed
+	return _initial_cleanup_height(world_xz)
+
+
+func formed_height_at(world_xz: Vector2, fallback: float) -> float:
+	var base := Vector2(ORIGIN_WORLD.x, ORIGIN_WORLD.z)
+	var at := (world_xz - base) / formed_surface_scale_m
+	var low := Vector2i(at.floor())
+	if not formed_surface_bounds.has_point(low):
+		return fallback
+	var fraction := at - Vector2(low)
+	var height := 0.0
+	var weight_sum := 0.0
+	for x in 2:
+		for z in 2:
+			var key := low + Vector2i(x, z)
+			var weight := (fraction.x if x else 1.0 - fraction.x) * (fraction.y if z else 1.0 - fraction.y)
+			if weight <= 0.000001 or not formed_surface_heights.has(key):
+				continue
+			height += weight * float(formed_surface_heights[key])
+			weight_sum += weight
+	if weight_sum <= 0.000001:
+		return fallback
+	var original := fallback if is_finite(fallback) else _initial_cleanup_height(world_xz)
+	return height + maxf(0.0, 1.0 - weight_sum) * original
+
+
+func _initial_cleanup_height(world_xz: Vector2) -> float:
 	if terrain_profile == &"earthwork":
 		return INITIAL_SURFACE_Y + EarthworkProfile.surface_height_m(
 			world_xz.x - ORIGIN_WORLD.x, world_xz.y - ORIGIN_WORLD.z,

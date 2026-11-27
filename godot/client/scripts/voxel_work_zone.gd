@@ -1,6 +1,8 @@
 class_name VoxelWorkZone
 extends Node3D
 
+signal earthform_derivative_ready(field_id: int, revision: int, collision: bool)
+
 var layout := preload("res://scripts/voxel_zone_layout.gd").new()
 
 const WorkZoneConfig = preload("res://scripts/voxel_work_zone_config.gd")
@@ -32,6 +34,10 @@ var initial_ticket: Dictionary = {}
 var latest_ticket: Dictionary = {}
 var last_error := ""
 var reset_count := 0
+var earthform_rulers: Array[Array] = []
+var last_earthform: RefCounted
+var _earthform_receipts: Array[Dictionary] = []
+var _earthform_sampler: RefCounted
 
 
 func _ready() -> void:
@@ -43,6 +49,12 @@ func _physics_process(_delta: float) -> void:
 	var viewer_target := get_node_or_null(collision_viewer_target_path) as Node3D
 	if collision_viewer != null and viewer_target != null:
 		collision_viewer.global_position = viewer_target.global_position
+	poll_surface_readiness()
+
+
+func poll_surface_readiness() -> void:
+	if not _earthform_receipts.is_empty():
+		_poll_earthform_collisions()
 	if terrain == null or initial_ticket.is_empty() or readiness.is_ready(initial_ticket):
 		return
 	if terrain.is_area_meshed(initial_ticket["area_voxels"] as AABB):
@@ -60,6 +72,12 @@ func build_runtime() -> bool:
 		return false
 	layout.terrain_profile = terrain_profile
 	layout.earthwork_roughness_enabled = earthwork_roughness_enabled
+	layout.formed_surface_heights.clear()
+	layout.formed_surface_bounds = Rect2i()
+	layout.formed_surface_scale_m = voxel_scale_m
+	earthform_rulers.clear()
+	last_earthform = null
+	_earthform_receipts.clear()
 
 	var format := VoxelFormat.new()
 	format.set_channel_depth(VoxelBuffer.CHANNEL_SDF, VoxelBuffer.DEPTH_16_BIT)
@@ -82,6 +100,9 @@ func build_runtime() -> bool:
 
 	terrain = VoxelTerrain.new()
 	terrain.name = "VoxelTerrain"
+	# Construction runs inside the paused operator menu. Native mesh and
+	# collider tasks still need the terrain's notifications to publish edits.
+	terrain.process_mode = Node.PROCESS_MODE_ALWAYS
 	terrain.transform = layout.terrain_transform(voxel_scale_m)
 	terrain.format = format
 	terrain.generator = generator
@@ -101,7 +122,8 @@ func build_runtime() -> bool:
 	zone_viewer.name = "ZoneViewer"
 	zone_viewer.position = layout.ORIGIN_WORLD
 	zone_viewer.view_distance = terrain.max_view_distance
-	zone_viewer.view_distance_vertical_ratio = 0.4
+	var vertical_extent := maxf(layout.MAX_WORLD.y - layout.ORIGIN_WORLD.y, layout.ORIGIN_WORLD.y - layout.MIN_WORLD.y)
+	zone_viewer.view_distance_vertical_ratio = maxf(0.4, vertical_extent / (zone_viewer.view_distance * voxel_scale_m))
 	zone_viewer.requires_visuals = true
 	zone_viewer.requires_collisions = true
 	add_child(zone_viewer)
@@ -203,6 +225,12 @@ func is_spawn_support_ready(world_position: Vector3, margin_m: float = 6.0) -> b
 func _spawn_collision_present(point: Vector3) -> bool:
 	var local_point := point - layout.ORIGIN_WORLD
 	var expected_y: float = layout.INITIAL_SURFACE_Y + _generator.surface_height_m(local_point.x, local_point.z)
+	if not layout.formed_surface_heights.is_empty():
+		expected_y = layout.formed_height_at(Vector2(point.x, point.z), expected_y)
+	return _collision_matches(point, expected_y, 0.15)
+
+
+func _collision_matches(point: Vector3, expected_y: float, tolerance: float) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(
 		Vector3(point.x, layout.MAX_WORLD.y + 1.0, point.z),
 		Vector3(point.x, layout.MIN_WORLD.y - 1.0, point.z),
@@ -217,9 +245,42 @@ func _spawn_collision_present(point: Vector3) -> bool:
 		if hit.is_empty():
 			return false
 		if hit.get("collider") == terrain:
-			return absf(float(hit.position.y) - expected_y) <= 0.15
+			return absf(float(hit.position.y) - expected_y) <= tolerance
 		excluded.append(hit.rid)
 	return false
+
+
+func track_earthform_collision(area: AABB, probe: Vector2, field_id: int, revision: int) -> void:
+	if _earthform_sampler == null:
+		_earthform_sampler = preload("res://scripts/dtm_surface_sampler.gd").new()
+		_earthform_sampler.zone = self
+	var ticket := issue_edit_ticket(area, &"earthform")
+	_earthform_receipts.append({"ticket": ticket, "probe": probe, "field": field_id,
+		"revision": revision, "meshed": false, "frame": Engine.get_physics_frames()})
+
+
+func _poll_earthform_collisions() -> void:
+	for i in range(_earthform_receipts.size() - 1, -1, -1):
+		var row := _earthform_receipts[i]
+		var ticket: Dictionary = row.ticket
+		if not readiness.is_current(ticket):
+			_earthform_receipts.remove_at(i)
+			continue
+		if Engine.get_physics_frames() - int(row.frame) > 600:
+			retire_ticket(ticket, &"earthform_timeout")
+			_earthform_receipts.remove_at(i)
+			continue
+		if not row.meshed:
+			if poll_ticket_meshed(ticket):
+				row.meshed = true
+				earthform_derivative_ready.emit(row.field, row.revision, false)
+			continue
+		var point: Vector2 = row.probe
+		var expected: float = _earthform_sampler.height_at(point)
+		if is_finite(expected) and _collision_matches(Vector3(point.x, expected, point.y), expected, voxel_scale_m * 0.75):
+			if acknowledge_ticket_query(ticket):
+				earthform_derivative_ready.emit(row.field, row.revision, true)
+				_earthform_receipts.remove_at(i)
 
 
 ## Slope-cut preview sink: pushes the analytic profile into the bounded-soil
@@ -265,17 +326,16 @@ func _try_acknowledge_surface(ticket: Dictionary, world_position: Vector3) -> bo
 
 
 func _teardown_runtime() -> void:
+	# Unregister the old native volume in the same main-thread turn as its viewers.
+	# A detached, queued terrain can still receive completed mesh/collider jobs.
 	if zone_viewer != null:
-		remove_child(zone_viewer)
-		zone_viewer.queue_free()
+		zone_viewer.free()
 		zone_viewer = null
 	if collision_viewer != null:
-		remove_child(collision_viewer)
-		collision_viewer.queue_free()
+		collision_viewer.free()
 		collision_viewer = null
 	if terrain != null:
-		remove_child(terrain)
-		terrain.queue_free()
+		terrain.free()
 		terrain = null
 	_generator = null
 	initial_ticket = {}

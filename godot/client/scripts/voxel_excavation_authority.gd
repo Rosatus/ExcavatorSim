@@ -13,6 +13,8 @@ var layout := preload("res://scripts/voxel_zone_layout.gd").new()
 const WorkZoneConfig = preload("res://scripts/voxel_work_zone_config.gd")
 const TimingWindow = preload("res://scripts/voxel_timing_window.gd")
 const DepositSurface = preload("res://scripts/soil_deposit_surface.gd")
+const Earthform = preload("res://scripts/earthform_profile.gd")
+const EarthformPatch = preload("res://scripts/earthform_patch.gd")
 const MAX_DEPOSIT_SURFACE_SAMPLES := 32768
 
 const SCHEMA_VERSION := "voxel-excavation-authority-v3"
@@ -258,6 +260,7 @@ func configure(work_zone: VoxelWorkZone, contract: Dictionary, target_generation
 	if not material_field.configure(contract, target_generation, capacity_override_m3):
 		return _fail("material_field_configuration_failed")
 	_work_zone = work_zone
+	_work_zone.earthform_derivative_ready.connect(_on_earthform_derivative)
 	_tool = voxel_tool
 	_configure_coverage_index()
 	_work_zone.readiness.set_diagnostics_enabled(diagnostics_enabled)
@@ -267,6 +270,83 @@ func configure(work_zone: VoxelWorkZone, contract: Dictionary, target_generation
 	generation = target_generation
 	configured = true
 	return true
+
+
+func _on_earthform_derivative(field_id: int, revision: int, collision: bool) -> void:
+	if field_id != material_field.get_instance_id():
+		return
+	mesh_revision = maxi(mesh_revision, revision)
+	if collision:
+		collision_revision = maxi(collision_revision, revision)
+
+
+func earthform_busy() -> bool:
+	return _preparing_cut != null or not _queue.is_empty() or not _soil_queue.is_empty() or _pending_dump != null
+
+
+func begin_earthform(form: Earthform, machine: Vector2, support_radius: float) -> Dictionary:
+	if not configured or earthform_busy() or not _work_zone.readiness.is_ready(_work_zone.initial_ticket):
+		return {"error": "土体正在更新，请稍后生成"}
+	var problem := form.problem(layout.editable_world_bounds(_work_zone.voxel_scale_m), _work_zone.voxel_scale_m, machine, support_radius)
+	if not problem.is_empty():
+		return {"error": problem}
+	var patch := EarthformPatch.new()
+	if not patch.prepare(_work_zone, form):
+		return {"error": "这片土层尚未加载，请稍后生成"}
+	patch.generation = generation
+	patch.revision = data_revision
+	patch.field_id = material_field.get_instance_id()
+	return {"patch": patch}
+
+
+func commit_earthform(patch: EarthformPatch) -> String:
+	if not configured or earthform_busy() or patch.field_id != material_field.get_instance_id() or patch.generation != generation or patch.revision != data_revision or patch.zone_generation != _work_zone.readiness.generation:
+		return "作业面已更新，请按当前地形重新生成"
+	if patch.progress() < 1.0 or not _tool.is_area_editable(patch.area):
+		return "土层尚未就绪，请稍后重试"
+	if patch.heights.is_empty():
+		return "此处已达到这组尺寸，可移动端点或调整截面"
+	_tool.paste(patch.origin, patch.after, SDF_CHANNEL_MASK)
+	material_field.rebase_earthform(patch, _work_zone.voxel_scale_m)
+	for key in patch.heights:
+		if layout.formed_surface_heights.has(key):
+			patch.previous_heights[key] = layout.formed_surface_heights[key]
+		layout.formed_surface_heights[key] = patch.heights[key]
+	var footprint := Rect2i(Vector2i(patch.origin.x - 1, patch.origin.z - 1), Vector2i(patch.size.x + 1, patch.size.z + 1))
+	layout.formed_surface_bounds = layout.formed_surface_bounds.merge(footprint) if layout.formed_surface_bounds.has_area() else footprint
+	_work_zone.earthform_rulers.append(patch.form.ruler_groups())
+	_work_zone.last_earthform = patch
+	data_revision += 1
+	_work_zone.track_earthform_collision(patch.area, patch.probe, material_field.get_instance_id(), data_revision)
+	return ""
+
+
+func undo_earthform(machine: Vector2, support_radius: float) -> String:
+	var patch := _work_zone.last_earthform as EarthformPatch if configured else null
+	if patch == null or patch.zone_generation != _work_zone.readiness.generation:
+		return "本次场地没有可撤销的布置"
+	if earthform_busy() or not _tool.is_area_editable(patch.area):
+		return "土体正在更新，请稍后撤销"
+	if patch.form.footprint_distance(machine) <= support_radius + _work_zone.voxel_scale_m:
+		return "请先将机械移出这段沟坡，再撤销布置"
+	var restored := patch.restore_buffer(_tool)
+	var cells := material_field.earthform_cells(patch)
+	var same_field := material_field.get_instance_id() == patch.field_id
+	if restored == null or cells != (patch.field_after if same_field else {}):
+		return "这片土体已有后续作业，已保留当前地形"
+	_tool.paste(patch.origin, restored, SDF_CHANNEL_MASK)
+	if same_field:
+		material_field.restore_earthform_cells(patch.field_before)
+	for key in patch.heights:
+		if patch.previous_heights.has(key):
+			layout.formed_surface_heights[key] = patch.previous_heights[key]
+		else:
+			layout.formed_surface_heights.erase(key)
+	_work_zone.earthform_rulers.pop_back()
+	_work_zone.last_earthform = null
+	data_revision += 1
+	_work_zone.track_earthform_collision(patch.area, patch.probe, material_field.get_instance_id(), data_revision)
+	return ""
 
 
 func set_bucket_capacity_override_for_testing(capacity_override_m3: float) -> Dictionary:
@@ -290,6 +370,8 @@ func set_dump_gate_enabled(value: bool) -> void:
 
 
 func clear() -> void:
+	if is_instance_valid(_work_zone) and _work_zone.earthform_derivative_ready.is_connected(_on_earthform_derivative):
+		_work_zone.earthform_derivative_ready.disconnect(_on_earthform_derivative)
 	if is_instance_valid(offzone_layer):
 		offzone_layer.get_parent().remove_child(offzone_layer)
 		offzone_layer.queue_free()

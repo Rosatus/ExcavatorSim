@@ -194,6 +194,10 @@ func is_ready(ticket: Dictionary) -> bool:
 	return not receipt.is_empty() and bool(receipt["meshed"]) and bool(receipt["query_acknowledged"])
 
 
+func is_current(ticket: Dictionary) -> bool:
+	return not _resolve_mutable_current(ticket).is_empty()
+
+
 func is_point_ready(voxel_position: Vector3) -> bool:
 	var block_value: Variant = _blocks.get(WorkZoneConfig.mesh_block_key(voxel_position))
 	if not block_value is Dictionary:

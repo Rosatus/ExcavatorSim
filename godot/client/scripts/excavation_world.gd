@@ -554,6 +554,55 @@ func is_soil_runtime_ready() -> bool:
 	return soil_state != null and terrain_scheduler != null
 
 
+func can_edit_earthforms() -> bool:
+	return simulation_enabled and is_instance_valid(voxel_work_zone) and voxel_work_zone.terrain != null \
+		and _voxel_authority != null and _voxel_authority.configured and _soil_authority_modes.can_product_owner_write("voxel") \
+		and _tracked_chassis_controller != null and _tracked_chassis_controller.authority_profile == AuthorityProfile.JOLT_AUTHORITATIVE
+
+
+func earthform_support_radius() -> float:
+	var tracks: Dictionary = PhysicsRigDescriptor.load_for_model(_tracked_chassis_controller.active_model_id).to_dictionary().get("tracks", {})
+	return Vector2(float(tracks.get("contact_length_m", 5.0)), float(tracks.get("contact_width_m", 3.0))).length() * 0.5 + 0.4
+
+
+func earthform_machine_center() -> Vector2:
+	var p := _tracked_chassis_controller.global_position
+	return Vector2(p.x, p.z)
+
+
+func finish_pending_earthwork(delta: float) -> void:
+	# The editor inherits the menu pause. Settle accepted, pre-pause soil inputs
+	# so a previously queued bucket sweep cannot run against a newly built site.
+	if get_tree().paused and can_edit_earthforms() and _voxel_authority.earthform_busy():
+		var result := _voxel_authority.step_fixed(minf(delta, 0.05))
+		if result.get("changed", false) or result.get("release_changed", false):
+			excavation_changed.emit(get_status_snapshot())
+
+
+func begin_earthform(form: VoxelExcavationAuthority.Earthform) -> Dictionary:
+	if not can_edit_earthforms() or not get_tree().paused:
+		return {"error": "当前场地无法编辑"}
+	return _voxel_authority.begin_earthform(form, earthform_machine_center(), earthform_support_radius())
+
+
+func commit_earthform(patch: VoxelExcavationAuthority.EarthformPatch) -> String:
+	if not can_edit_earthforms() or not get_tree().paused:
+		return "场地已切换，请重新放置"
+	var error := _voxel_authority.commit_earthform(patch)
+	if error.is_empty():
+		excavation_changed.emit(get_status_snapshot())
+	return error
+
+
+func undo_earthform() -> String:
+	if not can_edit_earthforms() or not get_tree().paused:
+		return "当前场地无法编辑"
+	var error := _voxel_authority.undo_earthform(earthform_machine_center(), earthform_support_radius())
+	if error.is_empty():
+		excavation_changed.emit(get_status_snapshot())
+	return error
+
+
 func get_selected_soil_payload_snapshot() -> Dictionary:
 	if _selected_soil_mode() == "voxel" and _voxel_authority != null and _voxel_authority.configured:
 		return _voxel_authority.get_payload_snapshot()

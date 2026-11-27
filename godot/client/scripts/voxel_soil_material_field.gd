@@ -387,6 +387,39 @@ func cell_snapshot(coordinate: Vector3i) -> Dictionary:
 	return (_cells.get(_key(coordinate), {}) as Dictionary).duplicate(true)
 
 
+func earthform_cells(patch: RefCounted) -> Dictionary:
+	var snapshot := {}
+	for key in _cells:
+		var state: Dictionary = _cells[key]
+		if String(state.get("region_id", "")).is_empty() and patch.touches_cell(state.coordinate):
+			snapshot[key] = {"state": state.duplicate(), "credited": _approximate_cut_coverage.has(key)}
+	return snapshot
+
+
+func rebase_earthform(patch: RefCounted, scale_m: float) -> void:
+	patch.field_before = earthform_cells(patch)
+	for key in patch.field_before:
+		var state: Dictionary = patch.field_before[key].state.duplicate()
+		var fraction: float = patch.occupied_change(state.coordinate)
+		if is_zero_approx(fraction):
+			continue
+		var delta := roundi(fraction * scale_m ** 3 * material_density_kg_m3 * MASS_Q_PER_KG)
+		state.stable_mass_q = maxi(0, int(state.stable_mass_q) + delta)
+		_store_state(key, state)
+		if delta > 0:
+			_approximate_cut_coverage.erase(key)
+	patch.field_after = earthform_cells(patch)
+
+
+func restore_earthform_cells(snapshot: Dictionary) -> void:
+	for key in snapshot:
+		_store_state(key, snapshot[key].state)
+		if snapshot[key].credited:
+			_approximate_cut_coverage[key] = true
+		else:
+			_approximate_cut_coverage.erase(key)
+
+
 func get_status_snapshot(cell_grid: Array = [1, 1, 1], center_of_mass_local: Vector3 = Vector3.ZERO) -> Dictionary:
 	var collection_fill_ratio := (
 		float(bucket_mass_q) / float(bucket_capacity_mass_q)

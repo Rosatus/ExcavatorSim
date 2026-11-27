@@ -5,9 +5,9 @@ extends RefCounted
 ## ownership is half-open so the hard-ground and voxel derivatives cannot both
 ## claim a boundary sample.
 const ORIGIN_WORLD := Vector3(0.0, 0.0, 24.0)
-const SIZE_WORLD_M := Vector3(32.0, 10.0, 32.0)
 const MIN_WORLD := Vector3(-16.0, -6.0, 8.0)
-const MAX_WORLD := Vector3(16.0, 4.0, 40.0)
+const MAX_WORLD := Vector3(16.0, 32.0, 40.0)
+const SIZE_WORLD_M := MAX_WORLD - MIN_WORLD
 const INITIAL_SURFACE_Y := 0.0
 const APPROACH_DEPTH_M := 8.0
 const ENTRANCE_WIDTH_M := 8.0

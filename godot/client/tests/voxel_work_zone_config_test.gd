@@ -26,7 +26,7 @@ func _run() -> void:
 func _check_config(failures: Array[String]) -> void:
 	var bounds := VoxelWorkZoneConfig.world_bounds()
 	_expect(bounds.position == Vector3(-16.0, -6.0, 8.0), "world minimum is fixed", failures)
-	_expect(bounds.end == Vector3(16.0, 4.0, 40.0), "world maximum is fixed", failures)
+	_expect(bounds.end == Vector3(16.0, 32.0, 40.0), "world maximum is fixed", failures)
 	_expect(VoxelWorkZoneConfig.owns_world_xz(Vector2(-16.0, 8.0)), "minimum boundary is owned", failures)
 	_expect(not VoxelWorkZoneConfig.owns_world_xz(Vector2(16.0, 8.0)), "maximum X boundary is half-open", failures)
 	_expect(not VoxelWorkZoneConfig.owns_world_xz(Vector2(0.0, 40.0)), "maximum Z boundary is half-open", failures)
@@ -40,7 +40,7 @@ func _check_config(failures: Array[String]) -> void:
 		_expect(round_trip.is_equal_approx(point), "world/voxel round trip at %.3f m" % scale_m, failures)
 	var fine_bounds := VoxelWorkZoneConfig.voxel_bounds()
 	_expect(fine_bounds.position == Vector3(-128.0, -48.0, -128.0), "fine voxel minimum", failures)
-	_expect(fine_bounds.size == Vector3(256.0, 80.0, 256.0), "fine voxel dimensions", failures)
+	_expect(fine_bounds.size == Vector3(256.0, 304.0, 256.0), "fine voxel dimensions", failures)
 	_expect(VoxelWorkZoneConfig.is_world_position_editable(Vector3(0.0, -1.0, 24.0)), "zone center is editable", failures)
 	_expect(not VoxelWorkZoneConfig.is_world_position_editable(Vector3(-16.0, 0.0, 8.0)), "protected shell rejects boundary", failures)
 	var edge_keys := VoxelWorkZoneConfig.mesh_block_keys_for_area(AABB(Vector3.ZERO, Vector3.ONE * 16.0))
