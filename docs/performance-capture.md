@@ -5,7 +5,7 @@ machine or edit terrain. SY135 is the representative maintained model.
 
 ## Record a reproduction
 
-1. Restart the game after updating scripts. Press **F12**, or open **Esc → 高级工具 →
+1. Restart the game after updating scripts. Press **F12**, or open **Esc → 工程诊断 →
    开始性能录制**. A small recording badge appears while recording.
 2. Return to driving. Idle for about 10 seconds, then reproduce excavation,
    carrying, dumping and re-cutting for 30–90 seconds. Keep the usual camera and
@@ -16,7 +16,7 @@ machine or edit terrain. SY135 is the representative maintained model.
    180 wall-clock seconds (including menu/focus time) or 60,000 process frames,
    whichever comes first. A normal scene
    exit also attempts to save; killing the process loses buffered samples.
-5. In **Esc → 高级工具**, choose **打开性能文件目录**. Share the generated
+5. In **Esc → 工程诊断**, choose **打开性能文件目录**. Share the generated
    `capture-*.json` file or its absolute path with the assistant. Recording again
    creates another file. You do not need to run the analyzer yourself.
 
@@ -110,7 +110,7 @@ avoid these during a reproduction and mention them if they occurred.
 
 ## Live overlay and recorded-input soak (2026-09-18)
 
-Esc → 高级工具 → 显示帧率与性能曲线 enables the mouse-transparent top-right
+Esc → 工程诊断 → 显示帧率与性能曲线 enables the mouse-transparent top-right
 panel. Preference persists in operator_ui.cfg and survives theme changes. It
 shows current 250 ms average FPS/frame interval, the lowest bin-average FPS and
 maximum single-frame interval over the last ten seconds, followed by separate

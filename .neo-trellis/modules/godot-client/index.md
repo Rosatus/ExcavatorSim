@@ -45,6 +45,7 @@ code; this policy does not authorize removing SY205 or deliberately breaking it.
 - [Game Menu and Driving HUD](game-menu-hud.md) — automatic entry, modal input/pause ownership, controller navigation and hardware supervision.
 - [Electronic Fence](electronic-fence.md) — chassis-plane angular limits, three world-fixed planes, actual work-equipment/attachment outlines, pre-acceptance guards, settings/HUD modes and DTM layout coordination.
 - [Maps and Optional Packs](optional-map-packs.md) — built-in earthwork grading map, isolated map sources, pack loading, static-map driving and scene reload lifecycle.
+- [Runtime trench and ramp editor](runtime-earthforms.md) — in-session voxel placement, survey controls, excavation baselines, undo and paused terrain updates.
 - [Automatic Driving](../../../docs/automatic-driving.md) — local waypoint command arbitration, tracked/wheeled training-square acceptance, pause/takeover and straight-drive diagnostics.
 - [LandXML and DTM Guidance](../../../docs/landxml-dtm.md) — metric TIN import, current voxel surface measurement, four-view construction dashboard, cut/fill estimates and training designs.
 
