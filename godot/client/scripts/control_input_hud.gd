@@ -2,6 +2,7 @@ class_name ControlInputHUD
 extends PanelContainer
 
 const GameSkin := preload("res://scripts/game_ui_theme.gd")
+const HudSkin := preload("res://scripts/driving_hud_theme.gd")
 const OrientationHUD := preload("res://scripts/slew_orientation_hud.gd")
 var orientation_hud: Control
 const GROUP_ACTIONS := [
@@ -79,6 +80,9 @@ var _footer: Label
 var _divider: HSeparator
 var _stripe: ColorRect
 var _brackets: Control
+var _guide := VBoxContainer.new()
+var _readout := preload("res://scripts/bucket_readout.gd").new()
+var guide_expanded := true
 var _idle: StyleBoxFlat
 var _pressed: StyleBoxFlat
 
@@ -93,9 +97,11 @@ func set_theme_variant(variant: String) -> void:
 		_refresh_tile(action)
 
 func _apply_variant_styles() -> void:
-	theme = GameSkin.create(_theme_variant)
-	var accent := GameSkin.accent_for(_theme_variant)
+	theme = HudSkin.create(_theme_variant)
+	var accent := HudSkin.accent_for(_theme_variant)
 	if orientation_hud != null:
+		_readout.accent = accent
+		_readout.queue_redraw()
 		orientation_hud.theme = theme
 		orientation_hud.accent = accent
 		orientation_hud.queue_redraw()
@@ -140,7 +146,7 @@ func _apply_variant_styles() -> void:
 ## Safe to call before or after the content column exists.
 func _sync_variant_chrome() -> void:
 	var console := GameSkin.is_console_variant(_theme_variant)
-	var accent := GameSkin.accent_for(_theme_variant)
+	var accent := HudSkin.accent_for(_theme_variant)
 	if console and _brackets == null:
 		_brackets = _Brackets.new()
 		_brackets.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -149,6 +155,7 @@ func _sync_variant_chrome() -> void:
 		_brackets.queue_free()
 		_brackets = null
 	if _brackets != null:
+		_brackets.visible = guide_expanded
 		_brackets.set("color", Color(accent, 0.8))
 		_brackets.queue_redraw()
 		move_child(_brackets, -1)
@@ -180,18 +187,18 @@ func _sync_variant_chrome() -> void:
 		_divider = null
 	if _title != null:
 		_title.add_theme_color_override(
-			"font_color", accent if console else GameSkin.PAPER
+			"font_color", accent if console else HudSkin.PAPER
 		)
 		_title.add_theme_font_size_override("font_size", 13 if console else 12)
 	if _footer != null:
 		_footer.add_theme_color_override(
-			"font_color", GameSkin.MUTED if console else GameSkin.PAPER
+			"font_color", HudSkin.MUTED if console else HudSkin.PAPER
 		)
 
 func _refresh_tile(action: String) -> void:
 	var tile := _tiles[action] as Control
 	var active := bool(tile.get_meta("active", false))
-	var accent := GameSkin.accent_for(_theme_variant)
+	var accent := HudSkin.accent_for(_theme_variant)
 	var on_accent := active and GameSkin.is_console_variant(_theme_variant)
 	if tile.has_meta("keycap"):
 		(tile as PanelContainer).add_theme_stylebox_override("panel", _pressed if active else _idle)
@@ -200,13 +207,13 @@ func _refresh_tile(action: String) -> void:
 	var key := _keys[action] as Label
 	key.add_theme_color_override(
 		"font_color",
-		GameSkin.on_accent_for(_theme_variant) if on_accent else accent
+		HudSkin.on_accent_for(_theme_variant) if on_accent else accent
 	)
 	var caption := _captions.get(action) as Label
 	if caption != null:
 		caption.add_theme_color_override(
 			"font_color",
-			GameSkin.on_accent_for(_theme_variant) if on_accent else (accent if active else Color(GameSkin.MUTED, 0.85))
+			HudSkin.on_accent_for(_theme_variant) if on_accent else (accent if active else Color(HudSkin.MUTED, 0.85))
 		)
 
 func _ready() -> void:
@@ -221,13 +228,14 @@ func _ready() -> void:
 	resized.connect(_layout_orientation)
 	_layout_orientation()
 	_apply_variant_styles()
-	var column := VBoxContainer.new()
+	add_child(_readout)
+	var column := _guide
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
 	_title = _label("操纵辅助 · ISO", 12)
 	column.add_child(_title)
 	var hairline := HSeparator.new()
-	hairline.modulate = Color(GameSkin.accent_for(_theme_variant), 0.35)
+	hairline.modulate = Color(HudSkin.accent_for(_theme_variant), 0.35)
 	hairline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(hairline)
 	# Travel keys as a 2x2 keycap grid: forward keys on the top row, reverse
@@ -264,7 +272,35 @@ func _ready() -> void:
 	column.add_child(_footer)
 	set_prompt_mode(_prompt_mode)
 	_sync_variant_chrome()
+	set_guide_expanded(guide_expanded)
+	minimum_size_changed.connect(_fit_dock, CONNECT_DEFERRED)
 	_ignore_mouse(self)
+
+func set_guide_expanded(expanded: bool) -> void:
+	guide_expanded = expanded
+	_guide.visible = expanded
+	_readout.visible = not expanded
+	if _brackets != null:
+		_brackets.visible = expanded
+	set_process(expanded)
+	_fit_dock.call_deferred()
+
+func _fit_dock() -> void:
+	var extent := get_combined_minimum_size().ceil()
+	if guide_expanded:
+		extent = extent.max(Vector2(372, 282)) # Original expanded scene dimensions.
+	offset_left = -28 - extent.x
+	offset_top = -28 - extent.y
+	offset_right = -28
+	offset_bottom = -28
+
+func set_machine(label: String) -> void:
+	if _readout.machine != label:
+		_readout.machine = label
+		_readout.queue_redraw()
+
+func set_bucket_reading(ratio: float, volume: float, label: String) -> void:
+	_readout.set_payload(ratio, volume, label)
 
 func _layout_orientation() -> void:
 	orientation_hud.position = Vector2(-orientation_hud.size.x - 20, size.y - orientation_hud.size.y)
@@ -276,7 +312,7 @@ func _kb_cross(header_text: String, center_text: String, direction_actions: Arra
 	var section := VBoxContainer.new()
 	section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var header := _label(header_text, 11)
-	header.add_theme_color_override("font_color", Color(GameSkin.PAPER, 0.72))
+	header.add_theme_color_override("font_color", Color(HudSkin.PAPER, 0.72))
 	section.add_child(header)
 	var grid := GridContainer.new()
 	grid.columns = 3
@@ -305,10 +341,10 @@ func _kb_tile(action: String, glyph: String, caption: String) -> PanelContainer:
 	content.add_theme_constant_override("separation", 0)
 	tile.add_child(content)
 	var key := _label(glyph, 15)
-	key.add_theme_color_override("font_color", GameSkin.accent_for(_theme_variant))
+	key.add_theme_color_override("font_color", HudSkin.accent_for(_theme_variant))
 	content.add_child(key)
 	var caption_label := _label(caption, 10)
-	caption_label.add_theme_color_override("font_color", Color(GameSkin.MUTED, 0.85))
+	caption_label.add_theme_color_override("font_color", Color(HudSkin.MUTED, 0.85))
 	content.add_child(caption_label)
 	_kb_reg["captions"][action] = caption_label
 	_kb_reg["keys"][action] = key
@@ -324,7 +360,7 @@ func _pad_section(header_text: String, hub_text: String, direction_actions: Arra
 	var section := VBoxContainer.new()
 	section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var header := _label(header_text, 11)
-	header.add_theme_color_override("font_color", Color(GameSkin.PAPER, 0.72))
+	header.add_theme_color_override("font_color", Color(HudSkin.PAPER, 0.72))
 	section.add_child(header)
 	var widget := _PadWidget.new()
 	widget.is_dpad = is_dpad
@@ -333,7 +369,7 @@ func _pad_section(header_text: String, hub_text: String, direction_actions: Arra
 	widget.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for action in direction_actions:
 		widget.axis_actions.append(String(action))
-	widget.apply_theme(GameSkin.accent_for(_theme_variant), GameSkin.is_console_variant(_theme_variant))
+	widget.apply_theme(HudSkin.accent_for(_theme_variant), GameSkin.is_console_variant(_theme_variant))
 	_pad_widgets.append(widget)
 	var anchor_pos := [Vector2(0.50, 0.16), Vector2(0.14, 0.50),
 			Vector2(0.50, 0.84), Vector2(0.86, 0.50)]
@@ -348,7 +384,7 @@ func _pad_section(header_text: String, hub_text: String, direction_actions: Arra
 		widget.add_child(anchor)
 		widget.anchors.append(anchor)
 		var caption := _label(String(captions[index]), 10)
-		caption.add_theme_color_override("font_color", Color(GameSkin.MUTED, 0.85))
+		caption.add_theme_color_override("font_color", Color(HudSkin.MUTED, 0.85))
 		widget.add_child(caption)
 		widget.captions.append(caption)
 		# Hidden glyph label keeps the _keys test hook; petals carry the
@@ -383,10 +419,10 @@ func _key_tile(action: String, glyph: String, caption: String) -> PanelContainer
 	content.add_theme_constant_override("separation", 0)
 	tile.add_child(content)
 	var key := _label(glyph, 15)
-	key.add_theme_color_override("font_color", GameSkin.accent_for(_theme_variant))
+	key.add_theme_color_override("font_color", HudSkin.accent_for(_theme_variant))
 	content.add_child(key)
 	var caption_label := _label(caption, 10)
-	caption_label.add_theme_color_override("font_color", Color(GameSkin.MUTED, 0.85))
+	caption_label.add_theme_color_override("font_color", Color(HudSkin.MUTED, 0.85))
 	content.add_child(caption_label)
 	for reg in [_kb_reg, _pad_reg]:
 		reg["captions"][action] = caption_label
@@ -404,6 +440,8 @@ func _label(copy: String, font_size: int) -> Label:
 
 func set_prompt_mode(mode: String) -> void:
 	_prompt_mode = mode
+	_readout.hint = "F1  键位图      T  辅助" if mode == "keyboard" else "Y  辅助      View  视角"
+	_readout.queue_redraw()
 	var reg := _kb_reg if mode == "keyboard" else _pad_reg
 	_tiles = reg["tiles"]
 	_keys = reg["keys"]
@@ -527,13 +565,13 @@ class _PadWidget:
 			_arm = Color("2a343c", 0.95)
 			_border = Color(accent, 0.35)
 			_active = accent
-			_text = GameSkin.PAPER
+			_text = HudSkin.PAPER
 		else:
 			_plate = Color("242d33", 0.92)
 			_arm = Color("2e3840", 0.95)
 			_border = Color(accent, 0.30)
 			_active = Color("a97f35", 0.95)
-			_text = GameSkin.PAPER
+			_text = HudSkin.PAPER
 		queue_redraw()
 
 	func _notification(what: int) -> void:

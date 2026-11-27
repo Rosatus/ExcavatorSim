@@ -109,7 +109,13 @@ func _process(_delta: float) -> void:
 	tick(now)
 	if now - _last_ui_ms >= 200 and is_instance_valid(_status_label):
 		_last_ui_ms = now
-		_status_label.text = status_text()
+		_status_label.text = status_text() if current_source == "can" or not last_error.is_empty() else _input_badge()
+		_status_label.visible = not get_tree().paused
+
+func _input_badge() -> String:
+	var device := "手柄" if current_source == "gamepad" else "键盘"
+	var gate := "输入暂停" if is_suspended() else ("就绪" if _armed[current_source] else "请回中")
+	return "%s   /   %s" % [device, gate]
 
 func _drain_packets(now: int, budget: int = 512) -> void:
 	# Bounded drain prevents a local malformed-packet flood stalling the game.
@@ -443,10 +449,10 @@ func _create_status_display() -> void:
 	canvas.layer = 8
 	add_child(canvas)
 	_status_label = Label.new()
-	_status_label.position = Vector2(20, 8)
+	_status_label.position = Vector2(28, 15)
 	_status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_status_label.add_theme_font_size_override("font_size", 16)
-	_status_label.add_theme_color_override("font_shadow_color", Color.BLACK)
-	_status_label.add_theme_constant_override("shadow_offset_x", 1)
-	_status_label.add_theme_constant_override("shadow_offset_y", 1)
+	var skin := preload("res://scripts/game_ui_theme.gd")
+	_status_label.add_theme_stylebox_override("normal", skin.instrument_plate(6, 0.88))
+	_status_label.add_theme_font_override("font", skin.typeface())
+	_status_label.add_theme_font_size_override("font_size", 14)
 	canvas.add_child(_status_label)

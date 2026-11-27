@@ -8,6 +8,14 @@ func _init() -> void:
 func _run() -> void:
 	var hud := load("res://scenes/control_input_hud.tscn").instantiate() as ControlInputHUD
 	root.add_child(hud)
+	await process_frame
+	check(hud._guide.is_visible_in_tree(), "driving starts with the live controls visible")
+	hud.set_guide_expanded(false)
+	check(hud._readout.is_visible_in_tree() and not hud._guide.is_visible_in_tree(), "compact mode is available on demand")
+	hud.set_bucket_reading(0.5, 0.17, "正在装斗")
+	check(hud._readout.fill_percent == 50 and hud._readout.volume == "0.17 m³", "compact display reflects selected payload")
+	hud.set_guide_expanded(true)
+	check(hud._guide.is_visible_in_tree() and not hud._readout.is_visible_in_tree(), "expanded guide replaces compact readout")
 	for resolution in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 1080)]:
 		root.size = resolution
 		root.content_scale_size = resolution
