@@ -1,5 +1,6 @@
 extends Control
 ## Bounded 4 Hz display. Frame peaks retain hitches hidden by average FPS.
+const GameSkin := preload("res://scripts/game_ui_theme.gd")
 const CAPACITY := 40
 const WINDOW_USEC := 10000000
 const GREEN := Color(0.30, 0.88, 0.68)
@@ -30,9 +31,7 @@ func _ready() -> void:
 	offset_bottom = 424
 	_history.resize(CAPACITY)
 	_times.resize(CAPACITY)
-	_panel_style = StyleBoxFlat.new()
-	_panel_style.bg_color = Color(0.035, 0.055, 0.075, 0.94)
-	_panel_style.set_corner_radius_all(8)
+	_panel_style = GameSkin.instrument_plate(0)
 	set_enabled(false)
 
 func _reset_samples() -> void:
@@ -105,7 +104,7 @@ func window_stats() -> Vector2:
 	return Vector2(minimum, peak)
 
 func _text(text_position: Vector2, text: String, font_size: int = 12, color: Color = Color.WHITE) -> void:
-	draw_string(ThemeDB.fallback_font, text_position, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	draw_string(GameSkin.typeface(700 if font_size >= 20 else 400), text_position, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 func _draw() -> void:
 	draw_style_box(_panel_style, Rect2(Vector2.ZERO, size))

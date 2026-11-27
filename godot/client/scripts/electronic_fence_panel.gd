@@ -132,6 +132,7 @@ func _build_card(key: String) -> void:
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_END
 	var metric_row := row(body)
 	var metric := caption(metric_row, "—", 23)
+	metric.add_theme_font_override("font", GameSkin.typeface(700))
 	metric.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var edit := action(metric_row, "设置", func(): select_boundary("" if selected == key else key))
 	var detail := caption(body, "", 12)
@@ -327,7 +328,7 @@ func refresh() -> void:
 			card.confirm.disabled = fence.draft_wall.is_empty()
 		else:
 			card.detail.text = "轮廓相对车底 %s · 墙世界高度 %s" % [UI.formatted(r.get(key + "_m", NAN)), UI.formatted(fence.config[key] if fence.config[key + "_valid"] else NAN)]
-		var plate := GameSkin.box(Color(0.055, 0.085, 0.105, 0.85), 6, 6 if compact else 8)
+		var plate := GameSkin.box(Color(GameSkin.FIELD, 0.94), 2, 6 if compact else 8)
 		plate.border_color = tint if fence.enabled and fence.config[key + "_on"] else Color("334652")
 		plate.set_border_width_all(1)
 		if selected == key:

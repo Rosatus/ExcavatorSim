@@ -145,32 +145,12 @@ func _snapshot_matches_model(reading: Dictionary) -> bool:
 	return String(reading.get("model_id", model)) == model and int(reading.get("tool_code", 0)) == tool
 
 
-func set_theme_variant(_variant: String) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("101923f5")
-	style.border_color = Color("344454")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	style.shadow_color = Color(0, 0, 0, 0.25)
-	style.shadow_size = 6
-	style.content_margin_left = 16
-	style.content_margin_right = 16
-	style.content_margin_top = 14
-	style.content_margin_bottom = 14
-	add_theme_stylebox_override("panel", style)
-	add_theme_color_override("font_color", Color("ecf4f7"))
+func set_theme_variant(variant: String) -> void:
+	theme = GameSkin.work_surface(variant, true)
+	add_theme_stylebox_override("panel", GameSkin.instrument_plate(16))
 	if _value != null:
-		_value.add_theme_color_override("font_color", Color("f3f7fc"))
-	if _calibrate != null:
-		var button_style := StyleBoxFlat.new()
-		button_style.bg_color = Color("203747")
-		button_style.border_color = Color("50778a")
-		button_style.set_border_width_all(1)
-		button_style.set_corner_radius_all(6)
-		_calibrate.add_theme_stylebox_override("normal", button_style)
-		var hover := button_style.duplicate() as StyleBoxFlat
-		hover.bg_color = button_style.bg_color.lightened(0.18)
-		_calibrate.add_theme_stylebox_override("hover", hover)
+		_value.add_theme_font_override("font", GameSkin.typeface(700))
+		_value.add_theme_color_override("font_color", GameSkin.PAPER)
 
 
 func set_guidance_enabled(enabled: bool) -> void:

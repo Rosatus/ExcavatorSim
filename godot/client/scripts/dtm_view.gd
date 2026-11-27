@@ -29,7 +29,7 @@ const FILL_PALETTE := [Color("b4ecff"), Color("58cfff"), Color("3797fa"), Color(
 const NICE_STEPS := [0.05, 0.1, 0.2, 0.25, 0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0]
 const ISO_X := 0.8660254
 const ISO_Y := 0.38
-const TITLES := {"iso": "01  /  2.5D 实测地表", "plan": "02  /  俯视 · 挖填偏差", "section": "03  /  施工纵断面 A—A′", "bucket": "04  /  铲齿跟随垂向截面"}
+const TITLES := {"iso": "实测地表 · 2.5D", "plan": "挖填偏差 · 俯视", "section": "施工纵断面 A—A′", "bucket": "铲齿跟随截面"}
 
 var mode := "iso"
 var quarter_turn := 0

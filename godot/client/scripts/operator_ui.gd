@@ -615,6 +615,8 @@ func _sync_dtm_visibility() -> void:
 	if hardware_dock != null:
 		hardware_dock.visible = _panel_collapsed and not (_fence_dashboard != null and _fence_dashboard.visible and _dtm.visible)
 	var both_instruments := _dtm.visible and _fence_dashboard != null and _fence_dashboard.visible
+	if _navigation_label != null and _navigation_label.visible:
+		_navigation_label.position.y = hardware_dock.get_rect().end.y + 8 if hardware_dock != null and hardware_dock.visible else 54.0
 	_panel_toggle_button.position = Vector2(28, 12 if both_instruments else get_viewport().get_visible_rect().size.y - 70)
 	if _performance_overlay != null:
 		_performance_overlay.visible = _panel_collapsed and _performance_overlay.is_processing() and not _dtm.visible and not (_fence_dashboard != null and _fence_dashboard.visible)
@@ -1115,6 +1117,10 @@ func _process(delta: float) -> void:
 		_earthform_button.tooltip_text = "当前场地没有可编辑的体素土层" if _earthform_button.disabled else "在当前可挖区直接布置工程沟坡"
 	if _elevation_hud != null:
 		_elevation_hud.visible = _elevation_enabled and _panel_collapsed and not _dtm_open and not _fence_open
+		if _elevation_hud.visible:
+			var right_edge := _performance_overlay.offset_left - 12 if _performance_overlay.visible else -20.0
+			if _elevation_hud.offset_right != right_edge:
+				_elevation_hud.position.x += right_edge - _elevation_hud.offset_right
 	if _panel_collapsed:
 		_refresh_slew_orientation()
 		return

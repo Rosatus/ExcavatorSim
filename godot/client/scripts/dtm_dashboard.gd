@@ -142,7 +142,7 @@ func _ready() -> void:
 	outer.add_child(header)
 	var title := Label.new()
 	_title = title
-	title.text = "DTM  /  施工引导"
+	title.text = "施工引导 · DTM"
 	title.add_theme_font_size_override("font_size", 21)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
@@ -309,7 +309,8 @@ func _button(parent: Control, id: String, text: String, action: Callable) -> voi
 	controls[id] = button
 
 func set_theme_variant(variant: String) -> void:
-	theme = GameSkin.create(variant)
+	theme = GameSkin.work_surface(variant, true)
+	_title.add_theme_font_override("font", GameSkin.typeface(700))
 	_apply_panel_style()
 	for view in views:
 		view.accent = GameSkin.accent_for(variant)
@@ -332,12 +333,13 @@ func _apply_panel_style() -> void:
 	if hud_mode:
 		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	else:
-		var box := GameSkin.box(Color(0.03, 0.045, 0.06, 0.97) if voxel else Color(0.035, 0.065, 0.095, 0.97), 0 if voxel else 12, 14)
+		var box := GameSkin.instrument_plate(14)
+		box.set_corner_radius_all(0 if voxel else 3)
 		box.border_color = Color("3a4b5a") if voxel else Color("38536a")
 		box.set_border_width_all(2 if voxel else 1)
 		add_theme_stylebox_override("panel", box)
 	for card in _metric_cards:
-		var style := GameSkin.box(Color(0.03, 0.05, 0.07, 0.8) if hud_mode else (Color("10181f") if voxel else Color("13222f")), 0 if voxel else 7, 6 if hud_mode else 8)
+		var style := GameSkin.box(Color(0.03, 0.05, 0.07, 0.8) if hud_mode else (Color("10181f") if voxel else GameSkin.FIELD), 0 if voxel else 3, 6 if hud_mode else 8)
 		style.border_color = Color(0.6, 0.72, 0.8, 0.2) if hud_mode else (Color("33424f") if voxel else Color("2a4152"))
 		style.set_border_width_all(1)
 		if voxel:
@@ -350,7 +352,8 @@ func _apply_density() -> void:
 	for label in _hud_captions:
 		label.add_theme_font_size_override("font_size", 10 if hud_mode else 11)
 	for i in _hud_values.size():
-		var big := i == 3
+		var big := i == 0
+		_hud_values[i].add_theme_font_override("font", GameSkin.typeface(700 if big else 400))
 		_hud_values[i].add_theme_font_size_override("font_size", (15 if big else 14) if hud_mode else (21 if big else 19))
 	_legend.compact = hud_mode
 	_legend.custom_minimum_size.y = 28 if hud_mode else 34
@@ -365,7 +368,7 @@ func set_hud_mode(enabled: bool) -> void:
 	controls.close.visible = not enabled
 	controls.automatic.get_parent().visible = not enabled
 	controls.simple_digging.get_parent().visible = not enabled
-	_title.text = "DTM" if enabled else "DTM  /  施工引导"
+	_title.text = "DTM" if enabled else "施工引导 · DTM"
 	_title.add_theme_font_size_override("font_size", 16 if enabled else 21)
 	for item in [_design_row, _source, _message]:
 		item.visible = not enabled

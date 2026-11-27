@@ -53,6 +53,12 @@ func _run() -> void:
 	await process_frame
 	var driving_hud := ui.get_control_for_test("elevation_hud")
 	_check(driving_hud != null and driving_hud.visible, "enabled guidance HUD must show while driving")
+	ui._performance_overlay.set_enabled(true)
+	await process_frame
+	_check(not driving_hud.get_global_rect().intersects(ui._performance_overlay.get_global_rect()), "live instruments must leave each other readable")
+	ui._performance_overlay.set_enabled(false)
+	await process_frame
+	_check(is_equal_approx(driving_hud.offset_right, -20.0), "elevation readout must return to its right margin")
 	var config := ConfigFile.new()
 	config.load(ui.preferences_path)
 	_check(bool(config.get_value("ui", "elevation_guidance", false)), "enable preference must persist")

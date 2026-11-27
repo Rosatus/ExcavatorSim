@@ -54,14 +54,9 @@ func _ready() -> void:
 
 func set_theme_variant(variant: String) -> void:
 	_variant = variant
-	theme = GameSkin.create(variant)
-	var box := GameSkin.box(Color(0.025, 0.045, 0.06, 0.91 if hud_mode else 0.97), 10, 12)
-	box.border_color = Color("425966")
-	box.set_border_width_all(1)
-	box.border_width_top = 2
-	box.shadow_color = Color(0, 0, 0, 0.25)
-	box.shadow_size = 8
-	add_theme_stylebox_override("panel", box)
+	theme = GameSkin.work_surface(variant, true)
+	_title.add_theme_font_override("font", GameSkin.typeface(700))
+	add_theme_stylebox_override("panel", GameSkin.instrument_plate(12, 0.92 if hud_mode else 0.98))
 	if controls != null: controls.set_theme_variant(variant)
 
 func set_hud_mode(value: bool) -> void:
