@@ -98,10 +98,13 @@ func run() -> void:
 	ui._input(shortcut)
 	check(ui._dtm.visible and not paused, "dashboard nonmodal while operating")
 	check(ui._dtm.views.size() == 4, "four coordinated views")
-	check(ui._advanced_panel.is_ancestor_of(ui._dtm_toggle) and not ui._dtm_toggle.is_visible_in_tree(), "DTM entry is only in advanced tools, absent from driving screen")
+	check(not ui._dtm.controls.import.is_visible_in_tree() and ui._dtm._hud_metrics.is_visible_in_tree(), "dashboard prioritizes readings")
+	ui._dtm.controls.setup.button_pressed = true
+	check(ui._dtm.controls.import.is_visible_in_tree() and ui._dtm.controls.simple_digging.is_visible_in_tree(), "construction setup exposes design and digging options")
+	check(ui._menu.instruments.is_ancestor_of(ui._dtm_toggle) and not ui._dtm_toggle.is_visible_in_tree(), "DTM entry is in the instruments section, absent from driving screen")
 	for i in 300:
 		await process_frame
-		if ui._dtm.model.sampled_at_ms > 0:
+		if is_equal_approx(float(ui._dtm.model.statistics.get("coverage", 0.0)), 1.0):
 			break
 	check(int(ui._dtm.model.statistics.get("valid", 0)) > 0, "live actual samples available")
 	var plan_view: DtmView = ui._dtm.views[1]
@@ -117,7 +120,7 @@ func run() -> void:
 	var bounds: AABB = ui._dtm.model.surface.world_bounds()
 	var edge_point := plan_view.nearest_boundary(Vector2(bounds.end.x + 10, bounds.get_center().z))
 	check(absf(edge_point.x - bounds.end.x) < 0.0001, "drag endpoint constrained to TIN boundary")
-	check(absf(float(ui._dtm.model.statistics.get("cut_m3", 0)) - 54) < 1, "6x6x1.5 pit estimated cut")
+	check(absf(float(ui._dtm.model.statistics.get("cut_m3", 0)) - 54) < 1, "6x6x1.5 pit estimated cut: %s" % str(ui._dtm.model.statistics))
 	var original_statistics: Dictionary = ui._dtm.model.statistics.duplicate(true)
 	var original_revision: int = ui._dtm.model.display_revision
 	ui._dtm.set_chart_style(View.STYLE_TERRAIN)
@@ -172,7 +175,7 @@ func run() -> void:
 		ui._dtm.set_hud_mode(false)
 		ui._dtm_open = false
 		ui._set_panel_collapsed(false)
-		check(ui._advanced_panel.is_ancestor_of(ui._dtm_toggle), "advanced DTM entry survives theme rebuild")
+		check(ui._menu.instruments.is_ancestor_of(ui._dtm_toggle), "instrument DTM entry survives theme rebuild")
 		ui._dtm_toggle.pressed.emit()
 		check(ui._dtm.visible and ui._panel_collapsed and not paused, "advanced entry opens DTM and resumes through menu ownership")
 	ui._dtm.controls.style.pressed.emit()
@@ -222,7 +225,7 @@ func run() -> void:
 	ui._dtm.model.invalidate()
 	for i in 300:
 		await process_frame
-		if ui._dtm.model.sampled_at_ms > 0:
+		if is_equal_approx(float(ui._dtm.model.statistics.get("coverage", 0.0)), 1.0):
 			break
 	check(float(ui._dtm.model.statistics.get("cut_m3", 54)) < 53, "cut updates target difference and remaining volume")
 

@@ -23,7 +23,7 @@ func _ready() -> void:
 	header.add_theme_constant_override("separation", 6)
 	body.add_child(header)
 	_title = Label.new()
-	_title.text = "E-FENCE  /  电子围墙"
+	_title.text = "电子围墙"
 	_title.add_theme_font_size_override("font_size", 18)
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -35,7 +35,8 @@ func _ready() -> void:
 	_mode.pressed.connect(func(): set_hud_mode(not hud_mode))
 	header.add_child(_mode)
 	var close := Button.new()
-	close.text = "×"
+	close.text = "收起"
+	close.add_theme_font_size_override("font_size", 14)
 	close.tooltip_text = "收起 · ;（保护继续）"
 	close.focus_mode = Control.FOCUS_NONE
 	close.pressed.connect(func(): close_requested.emit())
@@ -68,7 +69,7 @@ func set_hud_mode(value: bool) -> void:
 	if controls != null:
 		controls.set_compact(value)
 		_mode.text = "设置浮窗" if value else "HUD 模式"
-		_title.text = "E-FENCE" if value else "E-FENCE  /  电子围墙"
+		_title.text = "围墙监测" if value else "电子围墙"
 	set_theme_variant(_variant)
 	_last_layout = ""
 	layout_dashboard()

@@ -39,7 +39,7 @@ func _ready() -> void:
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var actions := row(self)
 	enable_toggle = CheckButton.new()
-	enable_toggle.text = "保护开关"
+	enable_toggle.text = "启用保护"
 	enable_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	enable_toggle.toggled.connect(_enable)
 	actions.add_child(enable_toggle)
@@ -63,6 +63,7 @@ func _ready() -> void:
 	_instrument = Instrument.new()
 	add_child(_instrument)
 	_scroll = ScrollContainer.new()
+	_scroll.follow_focus = true
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -74,9 +75,9 @@ func _ready() -> void:
 	_scroll.add_child(_stack)
 	for key in UI.KEYS:
 		_build_card(key)
-	_advanced_button = action(_stack, "更多设置  +", func():
+	_advanced_button = action(_stack, "展开预警阈值", func():
 		_advanced.visible = not _advanced.visible
-		_advanced_button.text = "更多设置  −" if _advanced.visible else "更多设置  +")
+		_advanced_button.text = "收起预警阈值" if _advanced.visible else "展开预警阈值")
 	_advanced = VBoxContainer.new()
 	_stack.add_child(_advanced)
 	_advanced.hide()
@@ -253,6 +254,7 @@ func set_compact(value: bool) -> void:
 	_instrument.visible = compact
 	_advanced_button.visible = not compact
 	_advanced.hide()
+	_advanced_button.text = "展开预警阈值"
 	for card in cards.values():
 		card.edit.visible = not compact
 		card.detail.visible = not compact
@@ -285,9 +287,9 @@ func refresh() -> void:
 	status.tooltip_text = summary.detail
 	enable_toggle.set_pressed_no_signal(fence.enabled)
 	_mode.select(1 if fence.config.block else 0)
-	_mode_label.text = "预警并阻止越界" if fence.config.block else "仅预警 · 不阻止运动"
+	_mode_label.text = ("预警并阻止越界" if fence.config.block else "仅预警 · 不阻止运动") if compact else "保护模式"
 	_mode_label.add_theme_color_override("font_color", UI.SAFE if fence.config.block else UI.NEAR)
-	_show.text = "围墙可见" if fence.config.show else "围墙隐藏"
+	_show.text = "隐藏围墙" if fence.config.show else "显示围墙"
 	_show.modulate = UI.PAPER if fence.config.show else UI.MUTED
 	if fence.message != _last_owner_message:
 		_last_owner_message = fence.message

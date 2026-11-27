@@ -119,6 +119,7 @@ var _profile_has_unknown := true
 var _draw_revision := -1
 var _outer: VBoxContainer
 var _title: Label
+var _setup := VBoxContainer.new()
 var _design_row: HBoxContainer
 var _charts: VBoxContainer
 var _chart_rows: Array[HBoxContainer] = []
@@ -150,7 +151,6 @@ func _ready() -> void:
 		set_chart_style(View.STYLE_TERRAIN if chart_style == View.STYLE_VOXEL else View.STYLE_VOXEL)
 		chart_style_changed.emit(chart_style))
 	controls.style.tooltip_text = "切换示意图主题：平滑地形 / 方块像素。仅改变绘制方式，测量与色阶节点不变。"
-	_button(header, "import", "导入 XML", func() -> void: import_requested.emit())
 	_button(header, "expand", "放大", func() -> void:
 		_expanded = not _expanded
 		controls.expand.text = "还原" if _expanded else "放大"
@@ -166,15 +166,28 @@ func _ready() -> void:
 	_surface_selector.focus_mode = Control.FOCUS_NONE
 	_surface_selector.item_selected.connect(_select_surface)
 	row.add_child(_surface_selector)
-	_button(row, "pit", "示例方坑", func() -> void: load_demo("pit"))
-	_button(row, "trench", "单斗宽沟", func() -> void: load_demo("trench"))
+	var setup_button := Button.new()
+	setup_button.text = "施工设置"
+	setup_button.toggle_mode = true
+	setup_button.focus_mode = Control.FOCUS_NONE
+	setup_button.toggled.connect(func(open: bool): _setup.visible = open and not hud_mode)
+	row.add_child(setup_button)
+	controls.setup = setup_button
+	_setup.hide()
+	_setup.add_theme_constant_override("separation", 5)
+	outer.add_child(_setup)
+	var designs := HFlowContainer.new()
+	_setup.add_child(designs)
+	_button(designs, "import", "导入 XML", func() -> void: import_requested.emit())
+	_button(designs, "pit", "示例方坑", func() -> void: load_demo("pit"))
+	_button(designs, "trench", "单斗宽沟", func() -> void: load_demo("trench"))
+	_button(designs, "urban_trench", "当前轴线沟", func() -> void: urban_trench_requested.emit())
 	var automatic_row := HBoxContainer.new()
 	outer.add_child(automatic_row)
-	_button(automatic_row, "urban_trench", "当前轴线沟", func() -> void: urban_trench_requested.emit())
-	_button(automatic_row, "automatic", "开始 / 恢复全自动切削", func() -> void: automatic_requested.emit())
+	_button(automatic_row, "automatic", "开始自动作业", func() -> void: automatic_requested.emit())
 	_button(automatic_row, "automatic_stop", "停止自动作业", func() -> void: automatic_cancelled.emit())
 	var mode_row := HBoxContainer.new()
-	outer.add_child(mode_row)
+	_setup.add_child(mode_row)
 	var digging_toggle := CheckButton.new()
 	digging_toggle.text = "简易挖掘（不卸土）"
 	digging_toggle.toggled.connect(func(value: bool) -> void: digging_mode_requested.emit(value))
@@ -197,7 +210,7 @@ func _ready() -> void:
 	_source.add_theme_font_size_override("font_size", 11)
 	_source.add_theme_color_override("font_color", Color("94aebe"))
 	_source.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	outer.add_child(_source)
+	_setup.add_child(_source)
 	# Kept for tooltips and tests; the cards below are the primary readout.
 	_summary = Label.new()
 	_summary.visible = false
@@ -206,6 +219,7 @@ func _ready() -> void:
 	_hud_metrics.add_theme_constant_override("separation", 6)
 	_hud_metrics.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	outer.add_child(_hud_metrics)
+	outer.move_child(_hud_metrics, header.get_index() + 1)
 	for caption in ["铲齿 − 目标", "待挖", "待填", "达标"]:
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -345,7 +359,7 @@ func _apply_density() -> void:
 func set_hud_mode(enabled: bool) -> void:
 	hud_mode = enabled
 	controls.mode.text = "浮窗模式" if enabled else "HUD 模式"
-	controls.import.visible = not enabled
+	_setup.visible = not enabled and controls.setup.button_pressed
 	controls.expand.visible = not enabled
 	controls.style.visible = not enabled
 	controls.close.visible = not enabled
@@ -493,6 +507,10 @@ func _process(delta: float) -> void:
 		var names := {"idle": "未开始", "cancelled": "已停止", "paused": "已暂停", "failed": "失败", "completed": "复测达标", "select": "选择作业点", "lift": "抬斗", "finish_lift": "收尾抬斗", "navigate": "转场", "orient": "朝向校正", "approach": "对准切削点", "cut": "分层切削", "sweep": "收斗精修", "verify": "地表复测"}
 		names.merge({"dump_lift": "卸土抬斗", "dump_swing": "回转至卸土区", "dump_open": "倾倒", "dump_close": "收斗", "dump_return": "回转复位"})
 		names["cut"] = "连续切削" if bool(job.get("simple_mode", false)) else "挖掘"
+		controls.automatic.text = "恢复自动作业" if job.state == "paused" else "开始自动作业"
+		controls.automatic.disabled = job.state not in ["idle", "cancelled", "failed", "completed", "paused"]
+		controls.automatic_stop.disabled = job.state in ["idle", "cancelled", "failed", "completed"]
+		_automatic_label.visible = job.state != "idle"
 		_automatic_label.text = "自动作业  ·  %s  ·  %d / %d" % [names.get(job.state, job.state), int(job.completed), int(job.count)]
 		if not bool(job.get("simple_mode", false)):
 			_automatic_label.text += "  ·  卸土 %d 次" % int(job.get("dump_cycles", 0))
